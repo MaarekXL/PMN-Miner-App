@@ -89,7 +89,8 @@
                                 </StackPanel>
                                 <StackPanel Margin="0,8,0,0">
                                     <TextBlock Text="{DynamicResource HistoryCost}" Style="{StaticResource Caption}"/>
-                                    <TextBlock Text="{Binding Cost}" FontWeight="SemiBold" ToolTip="{Binding Tariff}"/>
+                                    <TextBlock Text="{Binding Cost}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Tariff}" Style="{StaticResource Caption}"/>
                                 </StackPanel>
                             </UniformGrid>
                             <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}" BorderThickness="1"
@@ -100,6 +101,10 @@
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource HistoryEstimatedNet}" FontWeight="SemiBold"/>
                                         <TextBlock Text="{DynamicResource HistoryNetFormula}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        <WrapPanel Margin="0,3,0,0">
+                                            <TextBlock Text="{DynamicResource HistoryKrxPrice}" Style="{StaticResource Caption}" Margin="0,0,7,0"/>
+                                            <TextBlock Text="{Binding ReferencePrice}" Style="{StaticResource Caption}" FontWeight="SemiBold"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
@@ -154,6 +159,7 @@
             </Border>
         </Grid>
         <StackPanel Grid.Row="2" Margin="0,11,0,0">
+            <TextBlock x:Name="ValuationScope" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{DynamicResource Close}" IsCancel="True" MinWidth="86" Margin="8,0,0,0"/>
                 <StackPanel Orientation="Horizontal">

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PmnMinerApp.Models;
 using PmnMinerApp.Services;
 
@@ -44,17 +45,19 @@ internal static class SessionHistoryTests
         var payout = new RewardEntry("first", RewardKind.PoolPayout, paidAt, 2.3m, new string('a', 64));
         var active = new MiningSession(Guid.NewGuid(), RewardSource.Suprnova, "keryx:wallet", start, start.AddMinutes(1), null, false,
             measurements.AverageHashrateMh, 0.25m, null, null, gpus.Select(gpu => gpu with { Kwh = measurements.Kwh(gpu.Index) }).ToArray(),
-            [], []);
-        var closed = active with { Id = Guid.NewGuid(), Ended = active.Updated };
+            [], [], KrxPrice: 0.0000001m);
+        var closed = active with { Id = Guid.NewGuid(), Ended = active.Updated, KrxPrice = 0.1234567m };
         closed = closed.WithRewards(new(0.7m, 0, [payout])).WithRewards(new(null, null, [payout]));
         check(closed.Paid == 0 && closed.Credited == 0.7m && closed.Payouts.Length == 1, "partial reward reads preserve totals and deduplicate late wallet payouts");
         check(closed.Cost == (decimal)closed.Kwh!.Value * 0.25m, "cost uses the session's saved tariff");
 
         var valued = closed with { Credited = 3m, Paid = 9m, Rate = 0.2001m, Gpus = [gpus[0] with { Kwh = 1d }] };
-        check(valued.EstimatedNet(0.1234567m) == 0.1702701m && valued.EstimatedNet(0.0000001m) == -0.2000997m
-            && valued.EstimatedNet(null) is null && (valued with { Credited = null }).EstimatedNet(0.1234567m) is null
-            && (valued with { Rate = null }).EstimatedNet(0.1234567m) is null
-            && (valued with { Credited = 0m }).EstimatedNet(0) == -0.2001m,
+        check(valued.EstimatedNet() == 0.1702701m
+            && (valued with { KrxPrice = 0.0000001m }).EstimatedNet() == -0.2000997m
+            && (valued with { KrxPrice = null }).EstimatedNet() is null
+            && (valued with { Credited = null }).EstimatedNet() is null
+            && (valued with { Rate = null }).EstimatedNet() is null
+            && (valued with { Credited = 0m, KrxPrice = 0 }).EstimatedNet() == -0.2001m,
             "net estimates use credited rewards and recorded electricity costs, with unknown inputs kept blank");
 
         var directory = Path.Combine(Path.GetTempPath(), $"pmn-history-{Guid.NewGuid():N}");
@@ -67,22 +70,37 @@ internal static class SessionHistoryTests
                 "existing electricity settings migrate without requiring a KRX price");
             await Task.WhenAll(store.SaveAsync(active), store.SaveAsync(closed),
                 store.SaveValuationRatesAsync(new(commaRate, krxPrice)));
+            check(await store.LoadValuationRatesAsync() == new SessionValuationRates(0.2001m, 0.1234567m),
+                "default rates retain their precision after reload");
+            var legacy = valued with { Id = Guid.NewGuid(), KrxPrice = null };
+            var legacyPath = Path.Combine(directory, $"{legacy.Id:N}.session.json");
+            var legacyJson = JsonSerializer.SerializeToNode(legacy, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+            legacyJson.Remove("krxPrice");
+            await File.WriteAllTextAsync(legacyPath, legacyJson.ToJsonString());
+
+            await store.SaveValuationRatesAsync(new(0.30m, 0.7654321m));
             var warnings = new List<string>();
             var loaded = await store.LoadAsync(warnings.Add);
+            var older = loaded.Single(session => session.Id == legacy.Id);
+            check(older.Rate == legacy.Rate && older.KrxPrice is null && older.EstimatedNet() is null,
+                "older records retain their electricity rates and leave the unknown KRX price empty");
+            File.Delete(legacyPath);
             var recovered = loaded.Single(session => session.Id == active.Id);
             var completed = loaded.Single(session => session.Id == closed.Id);
-            check(warnings.Count == 0 && loaded.Length == 2, "independent records reload from disk");
+            check(warnings.Count == 0 && loaded.Length == 3, "independent records reload from disk");
             check(recovered.Interrupted && recovered.Ended == active.Updated, "an abandoned session ends at its last saved checkpoint");
             check(completed.Gpus[0].Accepted == 3 && completed.Gpus[1].Accepted is null && completed.Payouts.Single().At == paidAt,
                 "known and missing per-GPU counters and the actual payout timestamp survive reload");
-            check(await store.LoadValuationRatesAsync() == new SessionValuationRates(0.2001m, 0.1234567m) && completed.Rate == 0.25m,
-                "both rates keep their original precision and past electricity costs are preserved");
+            check(await store.LoadValuationRatesAsync() == new SessionValuationRates(0.30m, 0.7654321m)
+                && completed.Rate == 0.25m && completed.KrxPrice == 0.1234567m
+                && recovered.Rate == active.Rate && recovered.KrxPrice == 0.0000001m,
+                "changing defaults preserves both saved rates for ended and interrupted sessions");
             var csv = Path.Combine(directory, "export.csv");
-            await SessionHistoryStore.ExportCsvAsync(csv, [valued, recovered with { Payouts = [payout] }], [], 0.1234567m);
+            await SessionHistoryStore.ExportCsvAsync(csv, [valued, recovered with { Payouts = [payout] }], []);
             var lines = await File.ReadAllLinesAsync(csv);
             check(lines.Length == 7 && lines.Count(line => line.StartsWith("\"payout\"")) == 1 && lines[^1].Contains(paidAt.ToString("O")),
                 "CSV exports each duplicate wallet payout once with its on-chain timestamp");
-            check(lines[1].EndsWith("\"0.1234567\",\"0.1702701\"") && lines[3].EndsWith("\"0.1234567\",\"\""),
+            check(lines[1].EndsWith("\"0.1234567\",\"0.1702701\"") && lines[3].EndsWith("\"0.0000001\",\"\""),
                 "CSV exports the reference price and estimated result and leaves an unknown result empty");
             var savedPath = Path.Combine(directory, $"{completed.Id:N}.session.json");
             var original = await File.ReadAllTextAsync(savedPath);
@@ -97,7 +115,7 @@ internal static class SessionHistoryTests
             check(remaining.Length == 1 && remaining[0].Id == recovered.Id && retained.Single().Payouts.Single().At == paidAt,
                 "a deleted session stays hidden after reload while its wallet payment is retained");
 
-            await SessionHistoryStore.ExportCsvAsync(csv, remaining, retained, null);
+            await SessionHistoryStore.ExportCsvAsync(csv, remaining, retained);
             lines = await File.ReadAllLinesAsync(csv);
             check(lines.Length == 5 && lines.All(line => !line.Contains(completed.Id.ToString()))
                 && lines[^1].StartsWith("\"payout\"") && lines[^1].Contains(paidAt.ToString("O")),

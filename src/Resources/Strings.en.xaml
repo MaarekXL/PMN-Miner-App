@@ -181,6 +181,9 @@
  <sys:String x:Key="HistoryNetFormula" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Credited KRX × reference price − GPU electricity cost</sys:String>
  <sys:String x:Key="HistoryInvalidKrxPrice" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Enter a nonnegative KRX price with up to seven decimal places, or leave it blank.</sys:String>
  <sys:String x:Key="HistoryValuationSaved" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Rates saved.</sys:String>
+ <sys:String x:Key="HistoryActiveSessionRates" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Rates for the running session</sys:String>
+ <sys:String x:Key="HistoryNextSessionRates" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Default rates for new sessions</sys:String>
+ <sys:String x:Key="HistoryValuationSessionChanged" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The running session changed. Check the rates and save again.</sys:String>
  <sys:String x:Key="ActivityLogFilter" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Activity log view</sys:String>
  <sys:String x:Key="ActivityLogFull" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Full</sys:String>
  <sys:String x:Key="ActivityLogPruned" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pruned</sys:String>

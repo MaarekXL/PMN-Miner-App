@@ -7,16 +7,16 @@ internal sealed record WalletActivity(Guid SessionId, RewardSource Source, strin
 
 internal sealed record MiningSession(Guid Id, RewardSource Source, string Address, DateTimeOffset Started,
     DateTimeOffset Updated, DateTimeOffset? Ended, bool Interrupted, double? AverageHashrateMh, decimal? Rate,
-    decimal? Credited, decimal? Paid, SessionGpu[] Gpus, string[] EscrowClaims, RewardEntry[] Payouts)
+    decimal? Credited, decimal? Paid, SessionGpu[] Gpus, string[] EscrowClaims, RewardEntry[] Payouts, decimal? KrxPrice = null)
 {
     internal double? Kwh => Gpus.Any(gpu => gpu.Kwh.HasValue) ? Gpus.Sum(gpu => gpu.Kwh) : null;
     internal decimal? Cost => Kwh is double kwh ? (decimal)kwh * Rate : null;
     internal TimeSpan Duration => (Ended ?? Updated) - Started;
     internal WalletActivity WalletActivity => new(Id, Source, Address, Started, EscrowClaims, Payouts);
 
-    internal decimal? EstimatedNet(decimal? krxPrice)
+    internal decimal? EstimatedNet()
     {
-        if (krxPrice is not decimal price || Credited is not decimal credited || Cost is not decimal electricity)
+        if (KrxPrice is not decimal price || Credited is not decimal credited || Cost is not decimal electricity)
             return null;
 
         try { return credited * price - electricity; }

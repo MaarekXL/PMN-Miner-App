@@ -16,6 +16,7 @@ public partial class HistoryWindow : Window
     private bool _deleting;
     private string? _refreshStatus;
     private Guid? _statusId;
+    private Guid? _valuationSessionId;
 
     internal HistoryWindow(MainViewModel model)
     {
@@ -34,6 +35,7 @@ public partial class HistoryWindow : Window
 
     private void RefreshView()
     {
+        if (_model.ActiveHistorySession?.Id != _valuationSessionId) DisplayValuationRates();
         var selected = SelectedId;
         var history = _model.History;
         var rows = history.Select(session => new SessionRow(session.Id, When(session.Started),
@@ -64,7 +66,7 @@ public partial class HistoryWindow : Window
         RefreshPayouts.IsEnabled = !_refreshing && session.Source != RewardSource.Unavailable;
         var payouts = SessionHistoryStore.WalletPayouts(_model.WalletHistory(session));
         var payoutStatus = _statusId == session.Id ? _refreshStatus : null;
-        var net = session.EstimatedNet(_model.ValuationRates.KrxPrice);
+        var net = session.EstimatedNet();
         Detail.DataContext = new
         {
             Heading = $"{Source(session.Source)}  ·  {When(session.Started)}",
@@ -76,6 +78,7 @@ public partial class HistoryWindow : Window
             EstimatedNet = net is decimal amount ? $"{amount.ToString("+0.00#####;−0.00#####;0.00", _model.RewardsCulture)} €" : "—",
             NetBrush = FindResource(net switch { > 0 => "Cyan", < 0 => "RedText", _ => "Ink" }),
             Tariff = session.Rate is decimal rate ? $"{rate.ToString(_model.RewardsCulture)} €/kWh" : "—",
+            ReferencePrice = session.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "—",
             Credited = _model.FormatKrx(session.Credited),
             Paid = _model.FormatKrx(session.Paid),
             GpuHeading = T(session.Source == RewardSource.Solo ? "HistoryGpuBlocks" : "HistoryGpuShares"),
@@ -103,8 +106,12 @@ public partial class HistoryWindow : Window
 
     private void DisplayValuationRates()
     {
-        Rate.Text = _model.ValuationRates.Electricity?.ToString(_model.RewardsCulture) ?? "";
-        KrxPrice.Text = _model.ValuationRates.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "";
+        var active = _model.ActiveHistorySession;
+        _valuationSessionId = active?.Id;
+        var rates = active is null ? _model.DefaultValuationRates : new(active.Rate, active.KrxPrice);
+        Rate.Text = rates.Electricity?.ToString(_model.RewardsCulture) ?? "";
+        KrxPrice.Text = rates.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "";
+        ValuationScope.Text = T(active is null ? "HistoryNextSessionRates" : "HistoryActiveSessionRates");
     }
 
     private async void SaveRates_Click(object sender, RoutedEventArgs e)
@@ -126,9 +133,9 @@ public partial class HistoryWindow : Window
         SaveRates.IsEnabled = false;
         try
         {
-            await _model.SetValuationRatesAsync(new(rate, price));
+            var saved = await _model.SaveValuationRatesAsync(_valuationSessionId, new(rate, price));
             DisplayValuationRates();
-            Feedback.Text = T("HistoryValuationSaved");
+            Feedback.Text = T(saved ? "HistoryValuationSaved" : "HistoryValuationSessionChanged");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -120,7 +120,7 @@ internal sealed class SessionHistoryStore(string directory)
         }
     }
 
-    internal static async Task ExportCsvAsync(string path, IReadOnlyList<MiningSession> sessions, IEnumerable<WalletActivity> deletedWalletActivity, decimal? krxPrice)
+    internal static async Task ExportCsvAsync(string path, IReadOnlyList<MiningSession> sessions, IEnumerable<WalletActivity> deletedWalletActivity)
     {
         await using var writer = new StreamWriter(path, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         string[] columns = ["type", "session_id", "source", "wallet", "started_at", "ended_at", "duration_seconds", "status",
@@ -132,7 +132,7 @@ internal sealed class SessionHistoryStore(string directory)
             await Row("session", session.Id, session.Source, session.Address, session.Started, session.Ended,
                 session.Duration.TotalSeconds, session.Interrupted ? "interrupted" : session.Ended is null ? "running" : "ended",
                 session.AverageHashrateMh, null, null, null, session.Kwh, session.Rate, session.Cost, session.Credited, session.Paid,
-                null, null, krxPrice, session.EstimatedNet(krxPrice));
+                null, null, session.KrxPrice, session.EstimatedNet());
             foreach (var gpu in session.Gpus)
                 await Row("gpu", session.Id, session.Source, session.Address, null, null, null, null, null,
                     gpu.Name, gpu.Accepted, gpu.Rejected, gpu.Kwh, session.Rate, gpu.Kwh is double kwh ? (decimal)kwh * session.Rate : null);
