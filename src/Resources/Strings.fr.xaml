@@ -82,7 +82,6 @@
  <sys:String x:Key="PoolManagedServices" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mode pool v3 : aucun nœud local ni certificat escrow requis au démarrage.</sys:String>
  <sys:String x:Key="SuprnovaPreparingModels" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Préparation initiale des modèles Suprnova — 0 H/s peut être normal pendant cette étape.</sys:String>
  <sys:String x:Key="OpoiInferenceActive" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Inférence OPoI en cours — minage temporairement en pause</sys:String>
- <sys:String x:Key="ServiceStanding" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">État du service : {0}</sys:String>
  <sys:String x:Key="LogPausedError" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Erreur détectée — journal en pause</sys:String>
  <sys:String x:Key="LogPausedCount" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Journal en pause — {0} nouveau(x)</sys:String>
 
@@ -191,4 +190,19 @@
  <sys:String x:Key="StatusNodeFinalizing" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Finalisation de la synchronisation</sys:String>
  <sys:String x:Key="NodeRpcSynchronized" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Nœud synchronisé · 100 %</sys:String>
  <sys:String x:Key="NodeRpcUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Nœud inaccessible</sys:String>
+ <sys:String x:Key="InferenceService" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Service d’inférence</sys:String>
+ <sys:String x:Key="InferenceWalletScope" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Statistiques de l’adresse de paiement configurée, toutes sessions confondues.</sys:String>
+ <sys:String x:Key="InferenceAnsweredLabel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Demandes traitées</sys:String>
+ <sys:String x:Key="InferencePaidLabel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Réponses rémunérées</sys:String>
+ <sys:String x:Key="InferenceStandingLabel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Statut</sys:String>
+ <sys:String x:Key="InferenceMissesLabel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Manquements consécutifs</sys:String>
+ <sys:String x:Key="InferenceStrikesLabel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pénalités enregistrées</sys:String>
+ <sys:String x:Key="InferenceServing" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">En règle</sys:String>
+ <sys:String x:Key="InferenceStruck" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pénalisé</sys:String>
+ <sys:String x:Key="InferenceSuspended" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Suspendu</sys:String>
+ <sys:String x:Key="InferenceNotRegistered" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Non enregistré</sys:String>
+ <sys:String x:Key="InferenceWalletRequired" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Saisis une adresse de paiement Keryx.</sys:String>
+ <sys:String x:Key="InferenceLoading" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Lecture de l’explorateur…</sys:String>
+ <sys:String x:Key="InferencePartial" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Certaines données n’ont pas été actualisées.</sys:String>
+ <sys:String x:Key="InferenceUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Données de l’explorateur indisponibles.</sys:String>
 </ResourceDictionary>

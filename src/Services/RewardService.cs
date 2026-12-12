@@ -40,6 +40,29 @@ internal sealed class RewardService : IDisposable
     internal static Uri? TransactionLink(string? id) =>
         IsTransactionId(id) ? new Uri($"https://keryx-labs.com/tx/{id}") : null;
 
+    internal async Task<InferenceWalletSnapshot> ReadInferenceWalletAsync(string address, CancellationToken ct)
+    {
+        var addressUrl = $"{Explorer}addresses/{Uri.EscapeDataString(address)}";
+        var totals = ReadOrUnavailableAsync(() => GetAsync<ExplorerInferenceTotals>($"{addressUrl}/inferences-served", ct), ct);
+        var standing = ReadOrUnavailableAsync(() => GetAsync<ExplorerServiceStrikes>($"{addressUrl}/service-strikes", ct), ct);
+        await Task.WhenAll(totals, standing).ConfigureAwait(false);
+
+        InferenceTotals? counts = null;
+        if (totals.Result is { Served: >= 0 and long paid } response && (response.Answered ?? paid) is >= 0 and long answered)
+            counts = new(answered, paid);
+
+        InferenceServiceStanding? status = null;
+        if (standing.Result is { IsMiner: bool isMiner, ConsecutiveMisses: >= 0 and long misses, LifetimeStrikes: >= 0 and long strikes } strikesResponse
+            && strikesResponse.SuspendedUntil is null or >= 0)
+        {
+            var state = strikesResponse.SuspendedUntil.HasValue ? InferenceStanding.Suspended
+                : misses > 0 ? InferenceStanding.Struck
+                : isMiner ? InferenceStanding.Serving : InferenceStanding.NotRegistered;
+            status = new(state, misses, strikes);
+        }
+        return new(counts, status);
+    }
+
     internal async Task<RewardSnapshot> ReadAsync(RewardSource source, string address,
         DateTimeOffset start, DateTimeOffset end, IReadOnlyCollection<string> claims, CancellationToken ct)
     {
@@ -187,8 +210,7 @@ internal sealed class RewardService : IDisposable
         await _http.GetFromJsonAsync<T>(url, Json, ct).ConfigureAwait(false)
         ?? throw new InvalidDataException("The reward source returned an empty payload.");
 
-    private static async Task<List<RewardEntry>?> ReadOrUnavailableAsync(
-        Func<Task<List<RewardEntry>>> read, CancellationToken ct)
+    private static async Task<T?> ReadOrUnavailableAsync<T>(Func<Task<T>> read, CancellationToken ct) where T : class
     {
         try
         {
@@ -208,6 +230,12 @@ internal sealed class RewardService : IDisposable
 
     public void Dispose() => _http.Dispose();
 
+    private sealed record ExplorerInferenceTotals(long? Answered, long? Served);
+    private sealed record ExplorerServiceStrikes(
+        [property: JsonPropertyName("is_miner")] bool? IsMiner,
+        [property: JsonPropertyName("consecutive_misses")] long? ConsecutiveMisses,
+        [property: JsonPropertyName("lifetime_strikes")] long? LifetimeStrikes,
+        [property: JsonPropertyName("suspended_until_daa_score")] long? SuspendedUntil);
     private sealed record AddressHistory(List<AddressRow>? Transactions);
     private sealed record AddressRow(
         [property: JsonPropertyName("tx_id")] string? Id,

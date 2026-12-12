@@ -360,18 +360,69 @@
                             <TextBlock Text="{DynamicResource Commands}" Style="{StaticResource PanelTitle}"/>
                         </StackPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Resources>
+                                <Style x:Key="OptionalControlCaption" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Resources>
                             <StackPanel>
                                 <Button Content="{Binding StartButtonText}" Command="{Binding StartCommand}" Style="{StaticResource Primary}" Margin="0,0,0,6"/>
                                 <Button Content="{DynamicResource StopMiner}" Command="{Binding StopCommand}" Style="{StaticResource Danger}" Margin="0,0,0,6"/>
                                 <Button Content="{DynamicResource Refresh}" Command="{Binding RefreshCommand}" Margin="0,0,0,6"/>
                                 <Button Content="{DynamicResource OpenAuthorization}" Click="OpenEscrow_Click" Margin="0,0,0,6"
                                         Visibility="{Binding IsSoloMode, Converter={StaticResource BoolVisibility}}"/>
-                                <TextBlock Text="{Binding StartHint}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding ModelStatusText}" Foreground="{StaticResource Cyan}" TextWrapping="Wrap" FontSize="11"/>
-                                <TextBlock Text="{Binding ServiceStatusText}" Foreground="{StaticResource Warning}" TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="{Binding StartHint}" Style="{StaticResource OptionalControlCaption}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding ModelStatusText}" Style="{StaticResource OptionalControlCaption}"
+                                           Foreground="{StaticResource Cyan}" TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="{Binding ServiceStatusText}" Style="{StaticResource OptionalControlCaption}"
+                                           Foreground="{StaticResource Warning}" TextWrapping="Wrap" FontSize="11"/>
                                 <ProgressBar Height="4" Margin="0,6,0,0" Value="{Binding ModelProgress, Mode=OneWay}"
                                              Visibility="{Binding ModelProgressVisible, Converter={StaticResource BoolVisibility}}"
                                              Foreground="{StaticResource Cyan}" Background="{StaticResource Input}"/>
+                                <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}"
+                                        BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,6,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource InferenceService}" FontSize="12" FontWeight="SemiBold"
+                                                   ToolTip="{DynamicResource InferenceWalletScope}"/>
+                                        <StackPanel Margin="0,2,0,0" Visibility="{Binding HasInferenceAddress, Converter={StaticResource BoolVisibility}}">
+                                        <DockPanel Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesAnswered}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{DynamicResource InferenceAnsweredLabel}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesPaid}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{DynamicResource InferencePaidLabel}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStandingText}" FontWeight="SemiBold" Margin="6,0,0,0" Foreground="{Binding InferenceStandingForeground}"/>
+                                            <TextBlock Text="{DynamicResource InferenceStandingLabel}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceMisses}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{DynamicResource InferenceMissesLabel}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,3,0,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStrikes}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                            <TextBlock Text="{DynamicResource InferenceStrikesLabel}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding InferenceWalletNote}" Margin="0,4,0,0" TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding InferenceWalletNote}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
@@ -448,7 +499,7 @@
         <Border Grid.Row="2" Background="#0A1126" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
             <DockPanel Margin="24,0" LastChildFill="False">
                 <TextBlock DockPanel.Dock="Left" Text="{DynamicResource CommunityFrontend}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                <TextBlock DockPanel.Dock="Right" Text="v0.9.8  ·  Keryx H18" Style="{StaticResource Caption}" FontFamily="{StaticResource BodyFont}" VerticalAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Right" Text="v0.9.9  ·  Keryx H18" Style="{StaticResource Caption}" FontFamily="{StaticResource BodyFont}" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
     </Grid>

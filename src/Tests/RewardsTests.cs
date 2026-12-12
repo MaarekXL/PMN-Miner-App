@@ -71,6 +71,44 @@ internal static class RewardsTests
         var unavailable = await failed.ReadAsync(RewardSource.Suprnova, address, start, end, [], CancellationToken.None);
         check(unavailable.Credited is null && unavailable.Paid is null, "source errors are not displayed as zero");
 
+        using var inference = new RewardService(new FixtureHandler(uri =>
+        {
+            check(uri.Host == "keryx-labs.com" && uri.AbsolutePath.StartsWith("/api/v1/addresses/keryx%3Aexample-address/", StringComparison.OrdinalIgnoreCase),
+                "inference queries use the configured public address");
+            return uri.AbsolutePath.EndsWith("/inferences-served", StringComparison.Ordinal)
+                ? new { answered = 73, served = 2 }
+                : (object)new { is_miner = true, consecutive_misses = 0, lifetime_strikes = 3, suspended_until_daa_score = (long?)null };
+        }));
+        var serving = await inference.ReadInferenceWalletAsync(address, CancellationToken.None);
+        check(serving.Complete && serving.Totals == new InferenceTotals(73, 2)
+            && serving.Standing == new InferenceServiceStanding(InferenceStanding.Serving, 0, 3),
+            "answers, paid counts and historical strikes are distinct");
+
+        using var suspended = new RewardService(new FixtureHandler(uri =>
+        {
+            if (uri.AbsolutePath.EndsWith("/inferences-served", StringComparison.Ordinal))
+                throw new HttpRequestException("Temporary explorer outage");
+            return new { is_miner = true, consecutive_misses = 0, lifetime_strikes = 4, suspended_until_daa_score = 123456L };
+        }));
+        var partial = await suspended.ReadInferenceWalletAsync(address, CancellationToken.None);
+        check(!partial.Complete && partial.Totals is null && partial.Standing?.State == InferenceStanding.Suspended
+            && serving.Update(partial).Totals == serving.Totals, "a partial response preserves last known counts and suspension takes precedence");
+
+        using var struck = new RewardService(new FixtureHandler(uri =>
+            uri.AbsolutePath.EndsWith("/inferences-served", StringComparison.Ordinal)
+                ? new { served = 5 }
+                : (object)new { is_miner = true, consecutive_misses = 1, lifetime_strikes = 2 }));
+        var legacy = await struck.ReadInferenceWalletAsync(address, CancellationToken.None);
+        check(legacy.Totals == new InferenceTotals(5, 5) && legacy.Standing?.State == InferenceStanding.Struck,
+            "legacy answered data falls back to served and an active miss displays struck");
+
+        using var malformed = new RewardService(new FixtureHandler(uri =>
+            uri.AbsolutePath.EndsWith("/inferences-served", StringComparison.Ordinal)
+                ? new { answered = 8 }
+                : (object)new { is_miner = true, consecutive_misses = 0 }));
+        var missing = await malformed.ReadInferenceWalletAsync(address, CancellationToken.None);
+        check(!missing.HasData, "missing response fields stay unavailable");
+
         object Row(string id, bool isCoinbase) => new { tx_id = id, block_hash = block, is_coinbase = isCoinbase, is_spend = false };
         object Transaction(DateTimeOffset at, bool accepted, bool isCoinbase, params long[] amounts) => new
         {

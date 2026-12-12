@@ -63,7 +63,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public event Action<MiningHealthAlert>? MiningHealthAlertRaised;
 
     public string Language { get => _language; private set => Set(ref _language, value); }
-    public string Wallet { get => _wallet; set { Set(ref _wallet, value); RefreshCommands(); } }
+    public string Wallet
+    {
+        get => _wallet;
+        set
+        {
+            if (!Set(ref _wallet, value)) return;
+            OnInferenceWalletChanged();
+            RefreshCommands();
+        }
+    }
     public string PoolAddress { get => _poolAddress; set { Set(ref _poolAddress, value); RefreshCommands(); } }
     public string SuprnovaMinerPath
     {
@@ -674,6 +683,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 IReadOnlyDictionary<int, GpuMetrics>? metrics = null;
                 MinerApiStats? api = null;
+                QueueInferenceRefresh();
                 var nodeCheck = CheckNodeSyncAsync(ct);
                 var minerGeneration = _miner.Generation;
                 try { metrics = await _nvidia.GetAllMetricsAsync(ct); }
@@ -718,11 +728,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             Rejected = IsPoolMode ? api.Shares?.Rejected ?? _fallbackStats.Rejected : api.RejectedBlocks;
             var elapsedSeconds = _minerStartedAtUtc == DateTime.MinValue ? 0 : Math.Max(0, (long)(DateTime.UtcNow - _minerStartedAtUtc).TotalSeconds);
             Uptime = FormatUptime(api.UptimeSeconds > 0 ? api.UptimeSeconds : elapsedSeconds);
-            ServiceStatusText = api.OpoiChallengeActive || api.InferencePausedAll
-                ? T("OpoiInferenceActive")
-                : string.IsNullOrWhiteSpace(api.ServiceStatus) || api.ServiceStatus.Equals("clear", StringComparison.OrdinalIgnoreCase)
-                    ? ""
-                    : string.Format(T("ServiceStanding"), api.ServiceStatus);
+            ServiceStatusText = api.OpoiChallengeActive || api.InferencePausedAll ? T("OpoiInferenceActive") : "";
             foreach (var device in api.Devices)
                 if (MinerLogParser.TryParseDeviceIndex(device.Name ?? device.Id, out var logicalIndex))
                     FindMinerGpu(logicalIndex)?.ApplyMinerStats(device, includeBlockCounters: IsSoloMode);
@@ -934,6 +940,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(ServiceStatusText)) ServiceStatusText = "";
         if (string.IsNullOrWhiteSpace(EscrowStatus)) EscrowStatus = T("EscrowWaiting");
         NotifyRewards();
+        NotifyInferenceWallet();
         Raise(nameof(SessionEnergyText));
     }
 

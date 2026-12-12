@@ -17,6 +17,10 @@ The portable package includes the .NET runtime. Download the miner and node sepa
 - **Suprnova.** The public pool API supplies round credits and payout transaction IDs. The explorer verifies how much was received, after any transaction fee. Totals cover the payout address across its workers.
 - **Session totals.** Credited and Paid are separate figures. Payouts during a session may settle older rewards. The card refreshes during mining and freezes after the final check. A dash means the source is unavailable. The app uses the configured public payout address for read-only lookups.
 
+## Inference Service
+
+The Controls panel shows the configured payout address's answered inferences, paid answers, standing, consecutive misses, and lifetime strikes. Data comes from the public Keryx explorer and refreshes about once a minute, including while mining is stopped. Pool inference activity follows the payout address used by the pool.
+
 ## Session history and GPU energy
 
 Open **Session history** to review past sessions and export a CSV. Each session records duration, average hashrate, per-GPU accepted and rejected counts, and the KRX credited and paid during mining when reward data is available. Select an ended session and choose **Delete session** to remove its statistics. Recorded wallet payouts remain available in CSV exports. Use **Refresh payments** to check the selected wallet for payouts since the first recorded session. The wallet list and CSV use each payment's on-chain time, including payments received after mining stopped.

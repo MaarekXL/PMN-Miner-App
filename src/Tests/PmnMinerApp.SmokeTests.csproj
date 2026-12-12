@@ -21,6 +21,7 @@
     <Compile Include="..\Services\NodeSyncService.cs" Link="Source\NodeSyncService.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="RewardsTests.cs" />
+    <Compile Include="..\Models\InferenceWallet.cs" Link="Source\InferenceWallet.cs" />
     <Compile Include="SessionHistoryTests.cs" />
     <Compile Include="..\Models\MiningSession.cs" Link="Source\MiningSession.cs" />
     <Compile Include="..\Models\GpuInfo.cs" Link="Source\GpuInfo.cs" />
