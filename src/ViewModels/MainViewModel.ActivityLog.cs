@@ -12,7 +12,10 @@ public sealed partial class MainViewModel
     private readonly ActivityLogJournal _journal = new();
     private readonly object _pendingLogGate = new();
     private readonly Queue<(DateTime At, string Line, LogSource Source, LogStream Stream, long Generation)> _pendingLogs = new();
-    private bool _logDrainScheduled;
+    private const int PendingLogLimit = 4096;
+    private bool _logDrainScheduled, _externalLogClosed, _logCaptureClosed;
+
+    public bool LogArchiveFailed => _journal.ArchiveFailed;
 
     public ObservableCollection<ActivityLogRow> Logs => _journal.Rows;
     public ActivityLogMode LogMode
@@ -29,15 +32,19 @@ public sealed partial class MainViewModel
 
     private void QueueExternalLog(string line, LogSource source, LogStream stream, long generation)
     {
+        if (Application.Current?.Dispatcher is not { HasShutdownStarted: false } dispatcher) return;
+        var at = DateTime.Now;
         lock (_pendingLogGate)
         {
-            _pendingLogs.Enqueue((DateTime.Now, line, source, stream, generation));
+            while (!_externalLogClosed && !dispatcher.HasShutdownStarted && _pendingLogs.Count >= PendingLogLimit)
+                Monitor.Wait(_pendingLogGate, TimeSpan.FromSeconds(1));
+            if (_externalLogClosed || dispatcher.HasShutdownStarted) return;
+            _pendingLogs.Enqueue((at, line, source, stream, generation));
             if (_logDrainScheduled) return;
             _logDrainScheduled = true;
         }
 
-        if (Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrainPendingLogs));
+        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrainPendingLogs));
     }
 
     private void DrainPendingLogs()
@@ -49,6 +56,7 @@ public sealed partial class MainViewModel
             while (batch.Count < 250 && _pendingLogs.TryDequeue(out var item)) batch.Add(item);
             more = _pendingLogs.Count > 0;
             if (!more) _logDrainScheduled = false;
+            Monitor.PulseAll(_pendingLogGate);
         }
         foreach (var item in batch) AddLogCore(item.At, item.Line, item.Source, item.Stream, item.Generation);
         if (more && Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
@@ -104,13 +112,16 @@ public sealed partial class MainViewModel
 
     private void AddLogEntry(LogEntry entry, string? blocker)
     {
+        if (_logCaptureClosed) return;
         if (blocker is not null)
         {
             _activeBlockers.Add(blocker);
             UpdateBlockingStatus();
         }
 
+        var archiveFailed = LogArchiveFailed;
         _journal.Record(entry, IsLogPaused);
+        if (!archiveFailed && LogArchiveFailed) Raise(nameof(LogArchiveFailed));
         if (IsLogPaused) NewLogCount = _journal.PendingCount;
         if (blocker is not null && _pausedBlockers.Add(blocker)) PauseLog(true);
     }
@@ -123,5 +134,35 @@ public sealed partial class MainViewModel
 
     public string GetLogText() => _journal.ViewText();
 
-    internal LogEntry[] GetRawLogSnapshot() => _journal.Snapshot();
+    internal async Task ExportRawLogAsync(string path)
+    {
+        DrainCapturedLogPrefix();
+        try { await _journal.ExportAsync(path); }
+        finally { Raise(nameof(LogArchiveFailed)); }
+    }
+
+    private void DrainCapturedLogPrefix()
+    {
+        (DateTime At, string Line, LogSource Source, LogStream Stream, long Generation)[] prefix;
+        lock (_pendingLogGate)
+        {
+            prefix = _pendingLogs.ToArray();
+            _pendingLogs.Clear();
+            Monitor.PulseAll(_pendingLogGate);
+        }
+        foreach (var item in prefix) AddLogCore(item.At, item.Line, item.Source, item.Stream, item.Generation);
+    }
+
+    private void CloseActivityLog()
+    {
+        // Producers have stopped. Drain their final lines before closing the archive.
+        lock (_pendingLogGate)
+        {
+            _externalLogClosed = true;
+            Monitor.PulseAll(_pendingLogGate);
+        }
+        DrainCapturedLogPrefix();
+        _logCaptureClosed = true;
+        _journal.Dispose();
+    }
 }

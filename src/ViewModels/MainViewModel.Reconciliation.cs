@@ -47,7 +47,8 @@ public sealed partial class MainViewModel
             || entry.Kind == RewardKind.PoolCredit && !entry.Pending).Sum(entry => entry.Krx) : null;
         decimal? paid = paidKnown ? entries.Where(entry => entry.TransactionId is not null).Sum(entry => entry.Krx) : null;
 
-        var state = snapshots.Any(snapshot => snapshot?.SyncState == RewardSyncState.Stale) ? RewardSyncState.Stale
+        var state = snapshots.Any(snapshot => snapshot?.SyncState == RewardSyncState.Partial) ? RewardSyncState.Partial
+            : snapshots.Any(snapshot => snapshot?.SyncState == RewardSyncState.Stale) ? RewardSyncState.Stale
             : runs.Any(run => run.RecheckAt.HasValue) ? RewardSyncState.Reconciling : last.SyncState;
         var missingCoverage = runs.Select((run, index) => (run, index))
             .FirstOrDefault(pair => pair.run.Ended is DateTimeOffset end

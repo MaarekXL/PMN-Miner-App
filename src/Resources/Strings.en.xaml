@@ -74,12 +74,10 @@
  <sys:String x:Key="StatusStopping" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Stopping…</sys:String>
  <sys:String x:Key="StatusStartFailed" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Start failed</sys:String>
 
- <sys:String x:Key="NodeSynchronized" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Synchronization: complete</sys:String>
  <sys:String x:Key="NodeSynchronizingPercent" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Synchronization: {0}%</sys:String>
  <sys:String x:Key="ModelDownloading" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Model download: {0}%</sys:String>
  <sys:String x:Key="ModelReady" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Model loaded</sys:String>
  <sys:String x:Key="PoolNoLocalServices" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No local node or wallet authorization required</sys:String>
- <sys:String x:Key="PoolManagedServices" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pool v3 mode: no local node or escrow certificate is required at startup.</sys:String>
  <sys:String x:Key="SuprnovaPreparingModels" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Initial Suprnova model preparation — 0 H/s can be normal during this stage.</sys:String>
  <sys:String x:Key="OpoiInferenceActive" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">OPoI inference active — mining temporarily paused</sys:String>
  <sys:String x:Key="LogPausedError" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Error detected — log paused</sys:String>
@@ -229,4 +227,8 @@
  <sys:String x:Key="StartSessionCreate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Yes, create</sys:String>
  <sys:String x:Key="StartSessionResume" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No, resume</sys:String>
  <sys:String x:Key="StartSessionCancel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Cancel</sys:String>
+ <sys:String x:Key="RewardsPartial" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Partial data</sys:String>
+ <sys:String x:Key="LogRecentView" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">This view shows recent messages. Export Raw saves the full log for this app run.</sys:String>
+ <sys:String x:Key="LogArchiveUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Raw log unavailable</sys:String>
+ <sys:String x:Key="LogGroupPreview" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Recent messages in this group. Export Raw includes the full group.</sys:String>
 </ResourceDictionary>

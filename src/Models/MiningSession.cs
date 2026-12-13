@@ -47,13 +47,6 @@ internal sealed record MiningSession(Guid Id, RewardSource Source, string Addres
         catch (OverflowException) { return null; }
     }
 
-    internal MiningSession WithRewards(RewardSnapshot snapshot) => this with
-    {
-        Credited = snapshot.Credited ?? Credited,
-        Paid = snapshot.Paid ?? Paid,
-        Payouts = MergePayouts(snapshot.Entries)
-    };
-
     internal MiningSession WithVerifiedRewards(RewardSnapshot snapshot) => this with
     {
         Credited = snapshot.Credited,
@@ -65,10 +58,6 @@ internal sealed record MiningSession(Guid Id, RewardSource Source, string Addres
         Rewards = snapshot
     };
 
-    internal RewardEntry[] MergePayouts(IEnumerable<RewardEntry> entries) =>
-        entries.Concat(Payouts).Where(entry => entry.TransactionId is not null && entry.Kind != RewardKind.PoolCredit)
-            .DistinctBy(entry => entry.TransactionId, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(entry => entry.At).ToArray();
 }
 
 internal sealed class SessionMeasurement(IEnumerable<SessionGpu> gpus)

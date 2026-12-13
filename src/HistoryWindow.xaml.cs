@@ -70,6 +70,7 @@ public partial class HistoryWindow : Window
         payoutStatus ??= session.Rewards?.SyncState switch
         {
             RewardSyncState.Stale => T("RewardsCached"),
+            RewardSyncState.Partial => T("RewardsPartial"),
             RewardSyncState.Reconciling => T("RewardsReconciling"),
             RewardSyncState.Syncing => T("RewardsReading"),
             null when payouts.Length > 0 => T("HistoryLegacyRewards"),
@@ -217,7 +218,7 @@ public partial class HistoryWindow : Window
         try
         {
             var refreshed = await _model.RefreshHistoryPayoutsAsync(selected);
-            _refreshStatus = T(refreshed ? "HistoryPayoutsUpdated" : "RewardsReconciling");
+            _refreshStatus = refreshed ? T("HistoryPayoutsUpdated") : null;
         }
         catch (OperationCanceledException) { _refreshStatus = null; }
         finally { _refreshing = false; RefreshView(); }

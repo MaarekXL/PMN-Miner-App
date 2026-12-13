@@ -111,6 +111,8 @@ internal static class RewardsTests
 
         await CheckPersistentSoloScanAsync(check);
         await CheckPersistentPoolRewardsAsync(check);
+        await CheckPartialPoolPayoutsAsync(check);
+        CheckLookupRetention(check);
         await CheckClosedRunReconciliationAsync(check);
 
         object Row(string id, bool isCoinbase) => new { tx_id = id, block_hash = block, is_coinbase = isCoinbase, is_spend = false };
@@ -247,6 +249,91 @@ internal static class RewardsTests
                 "an unavailable pool preserves the last verified credit and payout");
         }
         finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+    }
+
+    private static async Task CheckPartialPoolPayoutsAsync(Action<bool, string> check)
+    {
+        const string address = "keryx:partial-payout-test";
+        var start = DateTimeOffset.UtcNow.AddHours(-2);
+        var end = start.AddHours(1);
+        var recent = new string('b', 64);
+        var old = new string('a', 64);
+        var obsoleteLookups = 0;
+        var validLookups = 0;
+        var omitObsoleteDebit = false;
+        object Response(Uri uri)
+        {
+            if (uri.Query.Contains("type=Credit", StringComparison.Ordinal)) return Array.Empty<object>();
+            if (uri.Query.Contains("type=Debit", StringComparison.Ordinal))
+            {
+                object Row(int id, string hash, DateTimeOffset at) => new
+                    { id, type = "Debit", created = at, amount = 4m, status = "paid", transactionConfirmationData = hash };
+                var valid = Row(2, recent, start.AddMinutes(5));
+                return omitObsoleteDebit ? new[] { valid } : new[] { Row(1, old, start.AddDays(-90)), valid };
+            }
+            if (uri.AbsolutePath.EndsWith(old, StringComparison.Ordinal))
+            {
+                obsoleteLookups++;
+                throw new HttpRequestException("No longer indexed", null, HttpStatusCode.NotFound);
+            }
+            validLookups++;
+            return new
+            {
+                is_accepted = true, is_coinbase = false,
+                block = new { timestamp_ms = start.AddMinutes(15).ToUnixTimeMilliseconds() },
+                outputs = new[] { new { address, amount_sompi = 400_000_000L } }
+            };
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"pmn-partial-pool-{Guid.NewGuid():N}");
+        var database = Path.Combine(path, "rewards.sqlite");
+        var window = new RewardWindow(Guid.NewGuid(), RewardSource.Suprnova, address, start, end);
+        try
+        {
+            using (var original = new RewardService(new FixtureHandler(Response), database))
+            {
+                var partial = await original.ReadAsync(window.Source, address, start, end, [], CancellationToken.None);
+                check(partial.SyncState == RewardSyncState.Partial && partial.Paid == 4m && partial.CoveredThrough is null
+                    && partial.Entries.Single().TransactionId == recent && validLookups == 1 && obsoleteLookups == 1,
+                    "an obsolete 404 cannot block known Suprnova payments or declare the scan complete");
+            }
+            using var reopened = new RewardService(new FixtureHandler(Response), database);
+            var stored = await reopened.ReadStoredAsync([window], CancellationToken.None);
+            check(stored[(window.SessionId, start)] is { SyncState: RewardSyncState.Partial, Paid: 4m },
+                "partial status and confirmed payments survive a database reopen");
+            var second = await reopened.ReadAsync(window.Source, address, start, end, [], CancellationToken.None);
+            check(second.SyncState == RewardSyncState.Partial && obsoleteLookups == 1 && validLookups == 1,
+                "an unresolved transaction backs off across refreshes and valid confirmations are reused");
+            omitObsoleteDebit = true;
+            var recovered = await reopened.ReadAsync(window.Source, address, start, end, [], CancellationToken.None);
+            check(recovered.SyncState == RewardSyncState.Ready && recovered.Paid == 4m && recovered.CoveredThrough >= end.AddMilliseconds(-1),
+                "clearing the outstanding source result completes the coverage without changing verified amounts");
+        }
+        finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+    }
+
+    private static void CheckLookupRetention(Action<bool, string> check)
+    {
+        using var cache = new RewardCache(null);
+        var now = DateTimeOffset.UtcNow;
+        var storedReward = new RewardEntry("old", RewardKind.PoolPayout, now.AddDays(-5), 4m, new string('a', 64));
+        cache.Save("session:paid", new(now, now, [storedReward]));
+        var scan = new SoloRewardScan(now.AddDays(-5), now, 10, 4);
+        cache.Checkpoint("solo:credit", scan, [storedReward]);
+
+        cache.SavePayout("old", storedReward, now.AddDays(-4));
+        cache.SavePayout("mid", storedReward, now.AddDays(-2));
+        cache.SavePayout("latest", storedReward, now);
+        cache.DeferPayout("expired", now.AddMinutes(-1));
+        cache.DeferPayout("waiting", now.AddMinutes(1));
+        cache.TrimLookupCaches(now, verificationLimit: 2);
+        check(cache.ReadPayout("old", now) is null && cache.ReadPayout("mid", now) == storedReward
+            && cache.ReadPayout("latest", now) == storedReward && cache.IsPayoutDeferred("waiting", now),
+            "lookup retention keeps the newest confirmations and valid retry deadlines");
+        check(cache.Read("session:paid")?.Entries.Single() == storedReward && cache.ReadScan("solo:credit")?.Pages == 4,
+            "lookup retention preserves authoritative reward rows and in-progress scan checkpoints");
+        check(cache.Complete("solo:credit", scan, null).Entries.Single() == storedReward,
+            "the entries staged before cache retirement still complete the scan");
     }
 
     private static async Task CheckClosedRunReconciliationAsync(Action<bool, string> check)

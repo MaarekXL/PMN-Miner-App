@@ -5,11 +5,13 @@ using PmnMinerApp.Models;
 
 namespace PmnMinerApp.Services;
 
-internal sealed record CachedRewards(DateTimeOffset Through, DateTimeOffset CheckedAt, RewardEntry[] Entries);
+internal sealed record CachedRewards(DateTimeOffset Through, DateTimeOffset CheckedAt, RewardEntry[] Entries, bool IsPartial = false);
 internal sealed record SoloRewardScan(DateTimeOffset From, DateTimeOffset Through, long? BeforeDaa, int Pages);
 
 internal sealed class RewardCache : IDisposable
 {
+    internal const int VerificationCacheLimit = 8192;
+    private const int DeferredCacheLimit = 4096;
     private readonly SqliteConnection _db;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -33,6 +35,9 @@ internal sealed class RewardCache : IDisposable
                     scope TEXT PRIMARY KEY, coverage_ms INTEGER NOT NULL,
                     checked_ms INTEGER NOT NULL, entries TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS partial_reward_stream (
+                    scope TEXT PRIMARY KEY, checked_ms INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS solo_scan (
                     scope TEXT PRIMARY KEY, from_ms INTEGER NOT NULL, through_ms INTEGER NOT NULL,
                     before_daa INTEGER, pages INTEGER NOT NULL
@@ -43,6 +48,9 @@ internal sealed class RewardCache : IDisposable
                 CREATE TABLE IF NOT EXISTS confirmed_payout (
                     scope TEXT PRIMARY KEY, checked_ms INTEGER NOT NULL, entry TEXT NOT NULL
                 );
+                CREATE INDEX IF NOT EXISTS confirmed_payout_checked ON confirmed_payout(checked_ms DESC, scope DESC);
+                CREATE TABLE IF NOT EXISTS deferred_payout (scope TEXT PRIMARY KEY, retry_ms INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS deferred_payout_retry ON deferred_payout(retry_ms DESC, scope DESC);
                 """;
             command.ExecuteNonQuery();
         }
@@ -55,14 +63,21 @@ internal sealed class RewardCache : IDisposable
 
     internal CachedRewards? Read(string scope)
     {
-        using var command = Command("SELECT coverage_ms, checked_ms, entries FROM reward_stream WHERE scope = $scope", scope);
+        using var command = Command("""
+            SELECT stream.coverage_ms, stream.checked_ms, stream.entries, partial.scope IS NOT NULL
+            FROM reward_stream stream
+            LEFT JOIN partial_reward_stream partial ON partial.scope = stream.scope AND partial.checked_ms = stream.checked_ms
+            WHERE stream.scope = $scope
+            """, scope);
         using var reader = command.ExecuteReader();
         return reader.Read() ? new(At(reader.GetInt64(0)), At(reader.GetInt64(1)),
-            JsonSerializer.Deserialize<RewardEntry[]>(reader.GetString(2), Json) ?? []) : null;
+            JsonSerializer.Deserialize<RewardEntry[]>(reader.GetString(2), Json) ?? [], reader.GetBoolean(3)) : null;
     }
 
     internal void Save(string scope, CachedRewards stream, SqliteTransaction? transaction = null)
     {
+        using var owned = transaction is null ? _db.BeginTransaction() : null;
+        transaction ??= owned;
         using var command = Command("""
             INSERT INTO reward_stream VALUES ($scope, $through, $checked, $entries)
             ON CONFLICT(scope) DO UPDATE SET coverage_ms = excluded.coverage_ms,
@@ -72,7 +87,15 @@ internal sealed class RewardCache : IDisposable
         command.Parameters.AddWithValue("$through", stream.Through.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$checked", stream.CheckedAt.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$entries", JsonSerializer.Serialize(stream.Entries, Json));
-        command.ExecuteNonQuery();
+        if (command.ExecuteNonQuery() > 0)
+        {
+            using var flag = Command(stream.IsPartial
+                ? "INSERT OR REPLACE INTO partial_reward_stream VALUES ($scope, $checked)"
+                : "DELETE FROM partial_reward_stream WHERE scope = $scope", scope, transaction);
+            if (stream.IsPartial) flag.Parameters.AddWithValue("$checked", stream.CheckedAt.ToUnixTimeMilliseconds());
+            flag.ExecuteNonQuery();
+        }
+        owned?.Commit();
     }
 
     internal SoloRewardScan? ReadScan(string scope)
@@ -152,6 +175,35 @@ internal sealed class RewardCache : IDisposable
         using var command = Command("INSERT OR REPLACE INTO confirmed_payout VALUES ($scope, $checked, $entry)", scope);
         command.Parameters.AddWithValue("$checked", now.ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$entry", JsonSerializer.Serialize(entry, Json));
+        command.ExecuteNonQuery();
+    }
+
+    internal bool IsPayoutDeferred(string scope, DateTimeOffset now)
+    {
+        using var command = Command("SELECT retry_ms FROM deferred_payout WHERE scope = $scope", scope);
+        return command.ExecuteScalar() is long retry && retry > now.ToUnixTimeMilliseconds();
+    }
+
+    internal void DeferPayout(string scope, DateTimeOffset retry)
+    {
+        using var command = Command("INSERT OR REPLACE INTO deferred_payout VALUES ($scope, $retry)", scope);
+        command.Parameters.AddWithValue("$retry", retry.ToUnixTimeMilliseconds());
+        command.ExecuteNonQuery();
+    }
+
+    internal void TrimLookupCaches(DateTimeOffset now, int verificationLimit = VerificationCacheLimit)
+    {
+        using var command = _db.CreateCommand();
+        command.CommandText = """
+            DELETE FROM confirmed_payout WHERE scope IN (
+                SELECT scope FROM confirmed_payout ORDER BY checked_ms DESC, scope DESC LIMIT -1 OFFSET $confirmed);
+            DELETE FROM deferred_payout WHERE retry_ms <= $now;
+            DELETE FROM deferred_payout WHERE scope IN (
+                SELECT scope FROM deferred_payout ORDER BY retry_ms DESC, scope DESC LIMIT -1 OFFSET $deferred);
+            """;
+        command.Parameters.AddWithValue("$confirmed", verificationLimit);
+        command.Parameters.AddWithValue("$deferred", DeferredCacheLimit);
+        command.Parameters.AddWithValue("$now", now.ToUnixTimeMilliseconds());
         command.ExecuteNonQuery();
     }
 

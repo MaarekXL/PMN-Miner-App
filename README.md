@@ -15,8 +15,8 @@ The portable package includes the .NET runtime. Download the miner and node sepa
 ## Keryx session rewards
 
 - **Solo.** Local miner statistics show accepted blocks and the wallet escrow tracked by the miner. The Keryx explorer verifies accepted coinbase outputs and on-chain payouts from escrow claims reported by this miner. Coinbase amounts cover the configured payout address and can include inference rewards or other rigs using the same address.
-- **Suprnova.** The public pool API supplies pending credits, confirmed credits and payout transaction IDs. The explorer verifies how much was received after transaction fees. Only confirmed credits enter the estimated result. Totals cover the payout address across its workers. The pool's response limits can leave historical coverage incomplete.
-- **Session totals.** Credited and Paid are separate figures. Payouts received during a session may settle older rewards. SQLite stores checked transactions and Solo scan checkpoints in `%LOCALAPPDATA%\PmnMinerApp\rewards.sqlite`. Session Rewards, History and CSV use the same session projection. The card shows the last verification time and its coverage. Ended sessions are checked again in the background while the app runs, with pending checks resumed on reopening.
+- **Suprnova.** The public pool API supplies pending credits, confirmed credits and payout transaction IDs. The explorer verifies how much was received after transaction fees. Only confirmed credits enter the estimated result. Totals cover the payout address across its workers. The pool's response limits can leave historical coverage incomplete. Individual payouts are verified independently and incomplete coverage is shown alongside the verified amounts.
+- **Session totals.** Credited and Paid are separate figures. Payouts received during a session may settle older rewards. SQLite stores checked transactions and Solo scan checkpoints in `%LOCALAPPDATA%\PmnMinerApp\rewards.sqlite`. Session Rewards, History and CSV use the same session projection. The card shows the last verification time and its coverage. Ended sessions are checked again in the background while the app runs, with pending checks resumed on reopening. Only the derived verification cache is trimmed, to 8,192 checked transactions and 4,096 deferred lookups. Session rewards and scan checkpoints are retained.
 
 ## Inference Service
 
@@ -34,7 +34,7 @@ Windows displays one notification after five continuous minutes of measured zero
 
 ## Activity Log and solo readiness
 
-The Activity Log captures the current run's miner, node and application messages. Choose **Full**, **Pruned** or **Minimal**. Pruned groups recurring telemetry and relay messages. Open a group with its count button. **Copy view** copies the current projection, and **Export raw** saves every captured line, including lines received while the view is paused. The filter choice is saved on exit.
+The Activity Log displays up to 4,096 recent messages from the miner, node and application. Choose **Full**, **Pruned** or **Minimal**. Pruned groups recurring telemetry and relay messages and offers a recent preview for each group. **Copy view** copies the current projection. **Export raw** streams all captured lines from the current app run, including messages received while paused. The temporary raw archive is released on exit. The filter choice is saved on exit.
 
 Solo start uses the configured local node's gRPC `GetSyncStatus` response. The IBD percentage reports phase progress. Start becomes available when the node confirms synchronization and the remaining launch checks pass. The app verifies the node again before launch.
 

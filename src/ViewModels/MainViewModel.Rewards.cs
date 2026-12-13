@@ -28,6 +28,7 @@ public sealed partial class MainViewModel
         get
         {
             if (_rewardSession is not { Source: RewardSource.Solo or RewardSource.Suprnova } session) return "";
+            if (_rewardSnapshot is { SyncState: RewardSyncState.Partial }) return T("RewardsPartial");
             if (_rewardSnapshot is { SyncState: RewardSyncState.Stale })
                 return T(_rewardSnapshot.CheckedAt.HasValue ? "RewardsCached" : "RewardsUnavailable");
             if (_rewardSnapshot is null || _rewardSnapshot.SyncState == RewardSyncState.Syncing)
@@ -116,11 +117,9 @@ public sealed partial class MainViewModel
             || api.StartedEpochSeconds is long started && started < session.Started.ToUnixTimeSeconds() - 1)
             return;
 
-        if (session.AcceptedBlocks == api.AcceptedBlocks && session.PendingEscrowSompi == api.EscrowPendingSompi
-            && session.ClaimedEscrowSompi == api.ClaimedSompi) return;
+        if (session.AcceptedBlocks == api.AcceptedBlocks && session.PendingEscrowSompi == api.EscrowPendingSompi) return;
         session.AcceptedBlocks = api.AcceptedBlocks;
         session.PendingEscrowSompi = api.EscrowPendingSompi;
-        session.ClaimedEscrowSompi = api.ClaimedSompi;
         Raise(nameof(RewardsEscrow));
         Raise(nameof(RewardsStatus));
     }

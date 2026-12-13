@@ -47,8 +47,7 @@ internal static class SessionHistoryTests
             measurements.AverageHashrateMh, 0.25m, null, null, gpus.Select(gpu => gpu with { Kwh = measurements.Kwh(gpu.Index) }).ToArray(),
             [], [], KrxPrice: 0.0000001m);
         var closed = active with { Id = Guid.NewGuid(), Ended = active.Updated, KrxPrice = 0.1234567m };
-        closed = closed.WithRewards(new(0.7m, 0, [payout])).WithRewards(new(null, null, [payout]));
-        check(closed.Paid == 0 && closed.Credited == 0.7m && closed.Payouts.Length == 1, "partial reward reads preserve totals and deduplicate late wallet payouts");
+        closed = closed with { Credited = 0.7m, Paid = 0m, Payouts = [payout] };
         check(closed.Cost == (decimal)closed.Kwh!.Value * 0.25m, "cost uses the session's saved tariff");
 
         var valued = closed with { Credited = 3m, Paid = 9m, Rate = 0.2001m, Gpus = [gpus[0] with { Kwh = 1d }] };
@@ -143,8 +142,11 @@ internal static class SessionHistoryTests
                 && lines[^1].StartsWith("\"payout\"") && lines[^1].Contains(paidAt.ToString("O")),
                 "the CSV omits deleted session statistics and still includes recorded wallet payments");
             await File.WriteAllTextAsync(Path.Combine(directory, "damaged.session.json"), "{");
-            check((await store.LoadAsync(warnings.Add)).Length == 1 && warnings.Count == 1,
-                "one damaged history file does not prevent reading intact records");
+            await File.WriteAllTextAsync(Path.Combine(directory, $"{Guid.NewGuid():N}.session.json"), "null");
+            var invalid = recovered with { Id = Guid.NewGuid(), Runs = [null!] };
+            await store.SaveAsync(invalid);
+            check((await store.LoadAsync(warnings.Add)).Length == 1 && warnings.Count == 3,
+                "invalid JSON, a null record, and a malformed run each leave intact sessions readable");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

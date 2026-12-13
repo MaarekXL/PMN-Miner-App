@@ -33,7 +33,7 @@ internal static class ActivityLogTests
         tracker.Confirm(null, time.AddSeconds(5));
         check(tracker.Read(time.AddSeconds(5)).State == NodeSyncState.Unreachable, "RPC failure revokes readiness");
 
-        var journal = new ActivityLogJournal();
+        using var journal = new ActivityLogJournal();
         var tick = new LogEntry(time.ToLocalTime(), "Current hashrate is 1.2 Mhash/s", LogSeverity.Info, LogSource.Miner, LogStream.Stderr);
         var alert = new LogEntry(tick.Timestamp.AddSeconds(3), "Block submitted successfully!", LogSeverity.Info, LogSource.Miner, LogStream.Stdout);
         journal.Record(tick, paused: false);
@@ -41,8 +41,7 @@ internal static class ActivityLogTests
         journal.Record(tick with { Timestamp = tick.Timestamp.AddSeconds(1), Message = "Current hashrate is 1.3 Mhash/s" }, paused: false);
         journal.Record(alert, paused: false);
         check(journal.Rows.Count == 2 && journal.Rows[0].CanExpand && journal.Rows[0].RepeatText == "×3"
-              && journal.Rows[0].GroupText.Contains("1.2") && journal.ViewText().Contains("1.3")
-              && journal.Snapshot().Length == 4, "Pruned groups periodic lines with all raw messages retained");
+              && journal.Rows[0].GroupText.Contains("1.2") && journal.ViewText().Contains("1.3"), "Pruned groups periodic lines");
         journal.Mode = ActivityLogMode.Minimal;
         journal.Rebuild();
         check(journal.Rows.Count == 1 && journal.ViewText().Contains("Block submitted"), "Minimal retains a block verdict");
@@ -50,11 +49,13 @@ internal static class ActivityLogTests
         journal.Record(node, paused: true);
         journal.Mode = ActivityLogMode.Full;
         journal.Rebuild();
-        check(journal.Rows.Count == 4 && journal.PendingCount == 1 && journal.Snapshot().Last().ExportText.Contains("[NODE/stderr]"),
+        check(journal.Rows.Count == 4 && journal.PendingCount == 1,
             "mode switches preserve pause and export still includes the buffered raw line");
         journal.Resume();
         check(journal.Rows.Count == 5 && journal.PendingCount == 0 && journal.Rows[0].DisplayText == journal.Rows[1].DisplayText,
             "Full restores all lines including exact duplicates");
+
+        await CheckBoundedLogAsync(check, tick);
 
         var host = WebApplication.CreateSlimBuilder();
         host.Logging.ClearProviders();
@@ -79,6 +80,39 @@ internal static class ActivityLogTests
             check(liveState.HasValue, "the running Keryx node answers the real GetSyncStatus protocol");
             Console.WriteLine($"Running node GetSyncStatus: {liveState}");
         }
+    }
+    private static async Task CheckBoundedLogAsync(Action<bool, string> check, LogEntry tick)
+    {
+        using var journal = new ActivityLogJournal(8) { Mode = ActivityLogMode.Full };
+        const int pausedLines = 3000;
+        var path = Path.Combine(Path.GetTempPath(), $"pmn-test-export-{Guid.NewGuid():N}.log");
+        try
+        {
+            for (var index = 0; index < 12; index++) journal.Record(tick with { Message = $"live {index}" }, paused: false);
+            var view = journal.ViewText();
+            check(journal.Rows.Count == 8 && !view.Contains("live 0") && view.Contains("live 11"), "Full view keeps a bounded tail");
+            for (var index = 0; index < pausedLines; index++) journal.Record(tick with { Message = $"paused {index}" }, paused: true);
+            journal.Rebuild();
+            check(journal.ViewText() == view && journal.PendingCount == pausedLines, "pause retains its view even after the visible tail would overflow");
+
+            var export = journal.ExportAsync(path);
+            journal.Record(tick with { Message = "recorded after export started" }, paused: true);
+            await export;
+            var raw = await File.ReadAllLinesAsync(path);
+            check(raw.Length == 12 + pausedLines && raw[0].EndsWith("live 0") && raw[^1].EndsWith($"paused {pausedLines - 1}")
+                && raw.All(line => line.Contains("[MINER/stderr]")), "streamed export includes the entire captured prefix, including paused and evicted messages");
+            journal.Resume();
+            check(journal.Rows.Count == 8 && journal.PendingCount == 0
+                && journal.Rows[^1].DisplayText.EndsWith("recorded after export started"), "resume jumps to the bounded recent tail");
+
+            using var grouped = new ActivityLogJournal();
+            for (var index = 0; index < 200; index++) grouped.Record(tick, paused: false);
+            var row = grouped.Rows.Single();
+            check(row.RepeatText == "×200" && row.IsPreviewTruncated
+                && row.GroupText.Split(Environment.NewLine).Length == ActivityLogRow.GroupPreviewLimit,
+                "a busy group counts all occurrences and bounds its expanded preview");
+        }
+        finally { File.Delete(path); }
     }
 }
 

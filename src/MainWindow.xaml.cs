@@ -248,7 +248,11 @@ public partial class MainWindow : Window
     private void ShowLogGroup_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ActivityLogRow row })
-            new LogGroupWindow(row.GroupText) { Owner = this }.ShowDialog();
+        {
+            var text = row.IsPreviewTruncated
+                ? $"{MainViewModel.HistoryText("LogGroupPreview")}\n\n{row.GroupText}" : row.GroupText;
+            new LogGroupWindow(text) { Owner = this }.ShowDialog();
+        }
     }
 
     private async void ExportRawLog_Click(object sender, RoutedEventArgs e)
@@ -261,7 +265,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            await File.WriteAllLinesAsync(dialog.FileName, _vm.GetRawLogSnapshot().Select(entry => entry.ExportText));
+            await _vm.ExportRawLogAsync(dialog.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -9,13 +9,9 @@ public sealed class MinerApiStats
     [JsonPropertyName("uptime_s")] public long UptimeSeconds { get; set; }
     [JsonPropertyName("synced")] public bool Synced { get; set; }
     [JsonPropertyName("opoi_challenge_active")] public bool OpoiChallengeActive { get; set; }
-    [JsonPropertyName("service_status")] public string? ServiceStatus { get; set; }
     [JsonPropertyName("total_hashrate_hs")] public double? TotalHashrateHs { get; set; }
     [JsonPropertyName("accepted_blocks")] public long AcceptedBlocks { get; set; }
     [JsonPropertyName("rejected_blocks")] public long RejectedBlocks { get; set; }
-    [JsonPropertyName("claimed_outputs")] public long ClaimedOutputs { get; set; }
-    [JsonPropertyName("claimed_sompi")] public long? ClaimedSompi { get; set; }
-    [JsonPropertyName("escrow_pending_outputs")] public long EscrowPendingOutputs { get; set; }
     [JsonPropertyName("escrow_pending_sompi")] public long? EscrowPendingSompi { get; set; }
     [JsonPropertyName("shares")] public MinerApiShares? Shares { get; set; }
     [JsonPropertyName("inference_paused_all")] public bool InferencePausedAll { get; set; }

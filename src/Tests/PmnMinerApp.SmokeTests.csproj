@@ -19,6 +19,7 @@
     <Compile Include="..\Models\LogEntry.cs" Link="Source\LogEntry.cs" />
     <Compile Include="..\Infrastructure\ObservableObject.cs" Link="Source\ObservableObject.cs" />
     <Compile Include="..\Services\ActivityLogJournal.cs" Link="Source\ActivityLogJournal.cs" />
+    <Compile Include="..\Services\RawLogArchive.cs" Link="Source\RawLogArchive.cs" />
     <Compile Include="..\Services\NodeSyncService.cs" Link="Source\NodeSyncService.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="RewardsTests.cs" />

@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly HashSet<string> _activeBlockers = new(StringComparer.OrdinalIgnoreCase);
     private AppConfig _config = new();
     private MinerConfig _activeMinerConfig = new();
+    private MinerConnection? _activeMinerConnection;
     private MinerBackend _activeMinerBackend = MinerBackend.Reference;
     private UserSettings _settings = new();
     private bool _logPaused, _logPausedForError, _shutdownStarted, _minerStopRequested, _nodeStopRequested, _nodeReachable, _shutdownManagedKubo;
@@ -524,6 +525,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 _minerGpuIndexMap[entry.logicalIndex] = entry.Index;
             _minerStopRequested = false;
             _activeMinerConfig = requestedConfig;
+            _activeMinerConnection = connection;
             _activeMinerBackend = requestedBackend;
             _minerStartedAtUtc = DateTime.UtcNow;
             await _miner.StartAsync(requestedConfig, requestedBackend, sessionAddress, connection, launch,
@@ -1081,9 +1083,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ResetNodeSync();
         if (!_nodeStopRequested && !_shutdownStarted)
         {
-            SetStatus("StatusNodeUnavailable");
+            var minerRunning = _miner.IsRunning;
+            var dependsOnNode = _activeMinerConnection is { IsPool: false };
+            if (!minerRunning || dependsOnNode) SetStatus("StatusNodeUnavailable");
             AddApplicationLog(string.Format(T("LogNodeExited"), code), LogSeverity.Warning);
-            if (_miner.IsRunning)
+            if (minerRunning && dependsOnNode)
             {
                 _minerStopRequested = true;
                 try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, CancellationToken.None); } catch { }
@@ -1142,6 +1146,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         try { await SaveSettingsAsync(); } catch { }
         if (_reconciliationTask is not null) await _reconciliationTask;
         await _historyWrite;
+        CloseActivityLog();
         await _miner.DisposeAsync(); await _node.DisposeAsync(); _nodeSyncService.Dispose(); _statsApi.Dispose(); _rewardService.Dispose(); _lifetime.Dispose();
     }
 

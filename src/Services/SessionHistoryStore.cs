@@ -19,7 +19,11 @@ internal sealed class SessionHistoryStore(string directory)
     internal async Task<MiningSession[]> LoadAsync(Action<string> warn)
     {
         var sessions = await LoadFilesAsync<MiningSession>("*.session.json", (record, path) => record.Gpus is not null
-            && record.Payouts is not null && record.EscrowClaims is not null && SamePath(path, SessionPath(record.Id)), warn);
+            && record.Payouts is not null && record.EscrowClaims is not null
+            && record.Gpus.All(gpu => gpu is not null) && record.Payouts.All(entry => entry is not null)
+            && record.ArchivedWalletPayouts?.Any(entry => entry is null) != true
+            && record.Runs?.Any(run => run is null || run.EscrowClaims is null) != true
+            && SamePath(path, SessionPath(record.Id)), warn);
         return sessions.Where(record => !File.Exists(DeletedPath(record.Id)))
             .Select(record => record.Ended is null ? Recover(record) : record).ToArray();
     }
@@ -48,7 +52,7 @@ internal sealed class SessionHistoryStore(string directory)
                 if (record is null || !validate(record, path)) throw new InvalidDataException("History record is incomplete.");
                 records.Add(record);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
                 warn($"{Path.GetFileName(path)}: {ex.Message}");
             }

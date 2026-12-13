@@ -452,9 +452,12 @@
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource TerminalIcon}" Style="{StaticResource PanelIcon}" Margin="0,0,8,0"/>
-                                <TextBlock Text="{DynamicResource ActivityLog}" Style="{StaticResource PanelTitle}"/>
+                                <TextBlock Text="{DynamicResource ActivityLog}" Style="{StaticResource PanelTitle}" ToolTip="{DynamicResource LogRecentView}"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource LogArchiveUnavailable}" Style="{StaticResource Caption}"
+                                           Foreground="{StaticResource RedText}" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Visibility="{Binding LogArchiveFailed, Converter={StaticResource BoolVisibility}}"/>
                                 <TextBlock Text="{Binding LogPauseText}" Foreground="{StaticResource RedText}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"
                                            Visibility="{Binding IsLogPaused, Converter={StaticResource BoolVisibility}}"/>
                                 <Button Content="{DynamicResource ResumeLive}" Click="ResumeLog_Click" MinHeight="26" Padding="8,4" Margin="0,0,6,0"
@@ -466,7 +469,7 @@
                                     <ComboBoxItem Content="{DynamicResource ActivityLogMinimal}" Tag="{x:Static models:ActivityLogMode.Minimal}"/>
                                 </ComboBox>
                                 <Button Content="{DynamicResource CopyLog}" Click="CopyLog_Click" MinHeight="26" Padding="8,4" Margin="0,0,6,0"/>
-                                <Button Content="{DynamicResource ExportRawLog}" Click="ExportRawLog_Click" MinHeight="26" Padding="8,4"/>
+                                <Button Content="{DynamicResource ExportRawLog}" Click="ExportRawLog_Click" ToolTip="{DynamicResource LogRecentView}" MinHeight="26" Padding="8,4"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -514,7 +517,7 @@
         <Border Grid.Row="2" Background="#0A1126" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
             <DockPanel Margin="24,0" LastChildFill="False">
                 <TextBlock DockPanel.Dock="Left" Text="{DynamicResource CommunityFrontend}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                <TextBlock DockPanel.Dock="Right" Text="v1.0.3  ·  Keryx H18" Style="{StaticResource Caption}" FontFamily="{StaticResource BodyFont}" VerticalAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Right" Text="v1.0.4  ·  Keryx H18" Style="{StaticResource Caption}" FontFamily="{StaticResource BodyFont}" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
     </Grid>
