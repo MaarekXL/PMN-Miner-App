@@ -46,14 +46,12 @@ public partial class MainWindow : Window
 
     private bool? ChooseNewSession(MiningSession? session)
     {
-        var title = MainViewModel.HistoryText("SessionHistory");
-        var question = MainViewModel.HistoryText("StartNewSessionQuestion");
         var detail = session is null ? MainViewModel.HistoryText("StartNoCompatibleSession")
             : string.Format(_vm.RewardsCulture, MainViewModel.HistoryText("StartResumeSessionChoice"),
                 session.Started.ToLocalTime().ToString("g", _vm.RewardsCulture));
-        var answer = MessageBox.Show(this, $"{question}\n\n{detail}", title, MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question, MessageBoxResult.Yes);
-        return answer is MessageBoxResult.Cancel ? null : answer == MessageBoxResult.Yes;
+        var dialog = new StartSessionDialog(detail, session is not null) { Owner = this };
+        dialog.ShowDialog();
+        return dialog.CreateNewSession;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)

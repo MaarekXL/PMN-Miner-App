@@ -225,4 +225,8 @@
  <sys:String x:Key="RewardsCoveredThrough" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Couverture jusqu’au {0}</sys:String>
  <sys:String x:Key="HistoryLegacyRewards" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Récompenses enregistrées précédemment. Actualisez pour vérifier cette session.</sys:String>
  <sys:String x:Key="RewardsTimingShort" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Vérifié {0} · Jusqu’à {1}</sys:String>
+ <sys:String x:Key="StartSessionTitle" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Session de minage</sys:String>
+ <sys:String x:Key="StartSessionCreate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Oui, créer</sys:String>
+ <sys:String x:Key="StartSessionResume" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Non, reprendre</sys:String>
+ <sys:String x:Key="StartSessionCancel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Annuler</sys:String>
 </ResourceDictionary>

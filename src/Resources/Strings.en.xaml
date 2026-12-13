@@ -225,4 +225,8 @@
  <sys:String x:Key="RewardsCoveredThrough" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Covered through {0}</sys:String>
  <sys:String x:Key="HistoryLegacyRewards" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Previously recorded rewards. Refresh to verify this session.</sys:String>
  <sys:String x:Key="RewardsTimingShort" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Verified {0} · Through {1}</sys:String>
+ <sys:String x:Key="StartSessionTitle" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mining session</sys:String>
+ <sys:String x:Key="StartSessionCreate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Yes, create</sys:String>
+ <sys:String x:Key="StartSessionResume" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No, resume</sys:String>
+ <sys:String x:Key="StartSessionCancel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Cancel</sys:String>
 </ResourceDictionary>
