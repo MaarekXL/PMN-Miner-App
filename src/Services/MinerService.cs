@@ -33,7 +33,7 @@ public sealed class MinerService : IAsyncDisposable
             _process?.Dispose();
             _process = null;
             var executable = ResolveExecutablePath(executableOverride ?? config.Executable,
-                backend == MinerBackend.Suprnova ? "keryx-miner-supr.exe" : "keryx-miner.exe");
+                backend == MinerBackend.Suprnova ? MiningExecutables.Suprnova : MiningExecutables.Reference);
             if (!File.Exists(executable)) throw new FileNotFoundException("Binaire du mineur introuvable.", executable);
             if (gpus.Count == 0) throw new InvalidOperationException("No GPU was selected.");
             var arguments = BuildArguments(config, backend, wallet, connection, gpus, worker);
@@ -50,8 +50,11 @@ public sealed class MinerService : IAsyncDisposable
             };
             foreach (var arg in arguments) psi.ArgumentList.Add(arg);
             ConfigureGpuEnvironment(psi, gpus);
-            if (backend == MinerBackend.Reference && !connection.IsPool)
-                psi.Environment["IPFS_PATH"] = Path.Combine(psi.WorkingDirectory, ".ipfs");
+            if (backend == MinerBackend.Reference)
+            {
+                if (OperatingSystem.IsLinux()) psi.Environment["HOME"] = psi.WorkingDirectory;
+                else if (!connection.IsPool) psi.Environment["IPFS_PATH"] = Path.Combine(psi.WorkingDirectory, ".ipfs");
+            }
             var generation = ++_generation;
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             p.OutputDataReceived += (_, e) => OnOutput(p, generation, e.Data, LogStream.Stdout);
@@ -160,12 +163,12 @@ public sealed class MinerService : IAsyncDisposable
         }
     }
 
-    internal static string ResolveExecutablePath(string value, string expectedFileName = "keryx-miner-supr.exe")
+    internal static string ResolveExecutablePath(string value, string? expectedFileName = null)
     {
         if (string.IsNullOrWhiteSpace(value)) return "";
         var expanded = Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'));
-        var candidate = Path.GetFullPath(expanded, AppContext.BaseDirectory);
-        return Directory.Exists(candidate) ? Path.Combine(candidate, expectedFileName) : candidate;
+        var candidate = Path.GetFullPath(expanded, ApplicationPaths.ToolsDirectory);
+        return Directory.Exists(candidate) ? Path.Combine(candidate, expectedFileName ?? MiningExecutables.Suprnova) : candidate;
     }
 
     internal static bool IsValidSuprnovaWorker(string? value) => Regex.IsMatch(value?.Trim() ?? "",

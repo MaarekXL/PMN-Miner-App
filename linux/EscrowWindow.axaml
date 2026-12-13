@@ -1,0 +1,35 @@
+<Window xmlns:ui="using:PmnMinerApp.Infrastructure" x:Class="PmnMinerApp.EscrowWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource AuthorizationWindowTitle}" Width="680" Height="462" MinWidth="530" MinHeight="410"
+        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}" WindowStartupLocation="CenterOwner"
+        FontFamily="{StaticResource BodyFont}" FontSize="13">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Classes="Card" Padding="18">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource MinerAuthorization}" Classes="PanelTitle"/>
+                    <TextBlock Text="{DynamicResource EscrowHelp}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,15"/>
+                    <TextBlock Text="{DynamicResource EscrowKey}" Classes="Caption" Margin="0,0,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding EscrowPublicKey, Mode=OneWay}" IsReadOnly="True" FontFamily="{StaticResource BodyFont}"
+                                 AutomationProperties.Name="{DynamicResource EscrowKey}"/>
+                        <Button Grid.Column="1" Content="{DynamicResource CopyKey}" Command="{Binding CopyEscrowKeyCommand}" Margin="8,0,0,0"/>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource EscrowCertificate}" Classes="Caption" Margin="0,14,0,4"/>
+                    <TextBox Text="{Binding EscrowCertificate, UpdateSourceTrigger=PropertyChanged}" Height="70" TextWrapping="Wrap" AcceptsReturn="True"
+                             FontFamily="{StaticResource BodyFont}" AutomationProperties.Name="{DynamicResource EscrowCertificate}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                        <Button Content="{DynamicResource PasteCertificate}" Command="{Binding PasteEscrowCertCommand}" Margin="0,0,8,0"/>
+                        <Button Content="{DynamicResource SaveCertificate}" Command="{Binding SaveEscrowCertCommand}" Classes="Primary" MinHeight="31"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding EscrowStatus}" Foreground="{StaticResource Cyan}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <Button Grid.Row="1" Content="{DynamicResource Close}" HorizontalAlignment="Right" MinWidth="105"
+                Margin="0,10,0,0" IsCancel="True" Click="Close_Click"/>
+    </Grid>
+</Window>

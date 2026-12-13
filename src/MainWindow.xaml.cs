@@ -27,7 +27,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowsAppearance.UseDarkCaption(this);
         DataContext = _vm;
-        _vm.ChooseNewSession = ChooseNewSession;
+        _vm.ChooseNewSession = session => Task.FromResult(ChooseNewSession(session));
         Loaded += Window_Loaded;
         StateChanged += Window_StateChanged;
         Closed += Window_Closed;

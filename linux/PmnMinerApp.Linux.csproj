@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PmnMinerApp</AssemblyName>
+    <RootNamespace>PmnMinerApp</RootNamespace>
+    <Version>1.0.4</Version>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Secondary windows are instantiated by their owners with a view model or dialog data. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+    <PackageReference Include="Google.Protobuf" Version="3.34.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />
+    <Protobuf Include="../src/Protocols/NodeSync.proto" GrpcServices="Client" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../src/Models/*.cs" Link="Models/%(Filename)%(Extension)" />
+    <Compile Include="../src/ViewModels/*.cs" Link="ViewModels/%(Filename)%(Extension)" />
+    <Compile Include="../src/Services/*.cs" Exclude="../src/Services/TrayIconService.cs" Link="Services/%(Filename)%(Extension)" />
+    <Compile Include="../src/Infrastructure/ObservableObject.cs" Link="Infrastructure/ObservableObject.cs" />
+    <AvaloniaResource Include="../src/Resources/PmnMark.png;../src/Resources/PmnMinerApp.ico" Link="Resources/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../src/Resources/Strings.*.xaml" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
+    <None Include="../src/Resources/ThirdPartyNotices.txt" Link="licenses/ThirdPartyNotices.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Resources/Avalonia-LICENSE.txt" Link="licenses/Avalonia-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../README.md" Link="README.md" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="DEBIAN13.md" TargetPath="linux/DEBIAN13.md" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../src/miner/.gitkeep" Link="miner/.gitkeep" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../src/miner-suprnova/.gitkeep" Link="miner-suprnova/.gitkeep" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../src/keryxd/.gitkeep" Link="keryxd/.gitkeep" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

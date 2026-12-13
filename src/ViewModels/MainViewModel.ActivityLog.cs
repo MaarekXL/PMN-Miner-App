@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Threading;
+using PmnMinerApp.Infrastructure;
 using PmnMinerApp.Models;
 using PmnMinerApp.Services;
 
@@ -32,19 +31,19 @@ public sealed partial class MainViewModel
 
     private void QueueExternalLog(string line, LogSource source, LogStream stream, long generation)
     {
-        if (Application.Current?.Dispatcher is not { HasShutdownStarted: false } dispatcher) return;
+        if (!UiPlatform.IsAvailable) return;
         var at = DateTime.Now;
         lock (_pendingLogGate)
         {
-            while (!_externalLogClosed && !dispatcher.HasShutdownStarted && _pendingLogs.Count >= PendingLogLimit)
+            while (!_externalLogClosed && UiPlatform.IsAvailable && _pendingLogs.Count >= PendingLogLimit)
                 Monitor.Wait(_pendingLogGate, TimeSpan.FromSeconds(1));
-            if (_externalLogClosed || dispatcher.HasShutdownStarted) return;
+            if (_externalLogClosed || !UiPlatform.IsAvailable) return;
             _pendingLogs.Enqueue((at, line, source, stream, generation));
             if (_logDrainScheduled) return;
             _logDrainScheduled = true;
         }
 
-        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrainPendingLogs));
+        UiPlatform.Post(DrainPendingLogs, background: true);
     }
 
     private void DrainPendingLogs()
@@ -59,8 +58,8 @@ public sealed partial class MainViewModel
             Monitor.PulseAll(_pendingLogGate);
         }
         foreach (var item in batch) AddLogCore(item.At, item.Line, item.Source, item.Stream, item.Generation);
-        if (more && Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrainPendingLogs));
+        if (more)
+            UiPlatform.Post(DrainPendingLogs, background: true);
     }
 
     private void AddApplicationLog(string line, LogSeverity severity = LogSeverity.Info, string? blocker = null) =>

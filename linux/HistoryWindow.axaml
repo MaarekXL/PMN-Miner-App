@@ -1,0 +1,149 @@
+<Window xmlns:ui="using:PmnMinerApp.Infrastructure" x:Class="PmnMinerApp.HistoryWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource SessionHistory}" Icon="avares://PmnMinerApp/Resources/PmnMinerApp.ico" Width="935" Height="685" MinWidth="740" MinHeight="460"
+        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}" WindowStartupLocation="CenterOwner"
+        FontFamily="{StaticResource BodyFont}" FontSize="13" UseLayoutRounding="True">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,13">
+            <Button x:Name="Export" DockPanel.Dock="Right" Content="{DynamicResource HistoryExport}" Click="Export_Click"/>
+            <Button x:Name="DeleteSession" DockPanel.Dock="Right" Content="{DynamicResource HistoryDelete}"
+                    Click="DeleteSession_Click" Classes="Danger" Margin="0,0,8,0" IsEnabled="False"/>
+            <Button x:Name="Compare" DockPanel.Dock="Right" Content="{DynamicResource HistoryCompare}" Click="Compare_Click"
+                    Margin="0,0,8,0" IsEnabled="False"/>
+            <TextBlock Text="{DynamicResource SessionHistory}" Classes="PanelTitle" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Border Classes="Card" Padding="4">
+                <ListBox x:Name="Sessions" Background="Transparent" BorderThickness="0" Padding="4"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Session_Changed">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding When}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Description}" Classes="Caption"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Border Grid.Column="2" Classes="Card" Padding="0">
+                <Grid>
+                    <TextBlock x:Name="Empty" Text="{DynamicResource HistoryEmptySessions}" Classes="Caption"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ScrollViewer x:Name="Detail" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  IsVisible="False">
+                        <StackPanel Margin="14">
+                            <TextBlock Text="{Binding Heading}" Classes="PanelTitle"/>
+                            <TextBlock Text="{Binding Wallet}" Classes="Caption" Margin="0,4,0,13"
+                                       TextWrapping="Wrap" ToolTip.Tip="{Binding Wallet}"/>
+                            <UniformGrid Columns="3" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource HistoryDuration}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Duration}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource HistoryHashrate}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Hashrate}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource HistoryEnergy}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Energy}" Foreground="{StaticResource Cyan}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource RewardsCredited}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Credited}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource RewardsPaid}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Paid}" FontWeight="SemiBold"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="{DynamicResource HistoryCost}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding Cost}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Tariff}" Classes="Caption"/>
+                                </StackPanel>
+                            </UniformGrid>
+                            <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                    CornerRadius="8" Padding="10,8" Margin="0,0,0,12">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding EstimatedNet}" Foreground="{Binding NetBrush}"
+                                               FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource HistoryEstimatedNet}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{DynamicResource HistoryNetFormula}" Classes="Caption" TextWrapping="Wrap"/>
+                                        <WrapPanel Margin="0,3,0,0">
+                                            <TextBlock Text="{DynamicResource HistoryKrxPrice}" Classes="Caption" Margin="0,0,7,0"/>
+                                            <TextBlock Text="{Binding ReferencePrice}" Classes="Caption" FontWeight="SemiBold"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding GpuHeading}" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                    <ItemsControl ItemsSource="{Binding Gpus}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,4">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="84"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Counters}" Classes="Caption" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Energy}" Foreground="{StaticResource Cyan}"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{DynamicResource HistoryEnergyNote}" Classes="Caption"
+                                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button x:Name="RefreshPayouts" DockPanel.Dock="Right" Content="{DynamicResource HistoryRefresh}"
+                                                Click="RefreshPayouts_Click" MinHeight="25" Padding="8,3"/>
+                                        <TextBlock Text="{DynamicResource HistoryWalletPayouts}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{DynamicResource HistoryPayoutNote}" Classes="Caption"
+                                               TextWrapping="Wrap" Margin="0,4,0,5"/>
+                                    <TextBlock Text="{Binding PayoutStatus}" IsVisible="{Binding PayoutStatus, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption" TextWrapping="Wrap"/>
+                                    <ItemsControl ItemsSource="{Binding Payouts}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,3">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="106"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding When}" Classes="Caption" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Amount}" Foreground="{StaticResource Cyan}" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="2" Content="{DynamicResource RewardSeeTransaction}" Tag="{Binding Transaction}"
+                                                            Click="OpenTransaction_Click" IsEnabled="{Binding CanOpenTransaction}" MinHeight="24" Padding="7,3" HorizontalAlignment="Right"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,11,0,0">
+            <TextBlock x:Name="ValuationScope" Classes="Caption" Margin="0,0,0,4"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{DynamicResource Close}" IsCancel="True" Click="Close_Click" MinWidth="86" Margin="8,0,0,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <Label Content="{DynamicResource HistoryRate}" Target="{Binding ElementName=Rate}" VerticalAlignment="Center" Padding="0,0,7,0"/>
+                    <TextBox x:Name="Rate" Width="80" Margin="0,0,14,0"/>
+                    <Label Content="{DynamicResource HistoryKrxPrice}" Target="{Binding ElementName=KrxPrice}" VerticalAlignment="Center" Padding="0,0,7,0"/>
+                    <TextBox x:Name="KrxPrice" Width="104" Margin="0,0,7,0"/>
+                    <Button x:Name="SaveRates" Content="{DynamicResource HistoryApplyRate}" Click="SaveRates_Click"/>
+                </StackPanel>
+            </DockPanel>
+            <TextBlock x:Name="Feedback" Classes="Caption" Margin="0,5,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Grid>
+</Window>

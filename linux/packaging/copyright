@@ -1,0 +1,6 @@
+Upstream-Name: PMN Miner App
+Source: https://github.com/MaarekXL/PMN-Miner-App
+
+The application and its artwork are attributed to the PMN Miner App
+upstream authors. The accompanying licenses directory contains the
+notices for the bundled .NET runtime and the third-party libraries.

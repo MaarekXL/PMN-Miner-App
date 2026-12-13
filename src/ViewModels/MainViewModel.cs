@@ -5,8 +5,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Threading;
 using PmnMinerApp.Infrastructure;
 using PmnMinerApp.Models;
 using PmnMinerApp.Services;
@@ -239,13 +237,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _node.LineReceived += (line, stream, generation) => QueueExternalLog(line, LogSource.Node, stream, generation);
         _miner.Exited += code =>
         {
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-                _ = dispatcher.BeginInvoke(async () => await OnMinerExitedAsync(code));
+            UiPlatform.Post(async () => await OnMinerExitedAsync(code));
         };
         _node.Exited += code =>
         {
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-                _ = dispatcher.BeginInvoke(async () => await OnNodeExitedAsync(code));
+            UiPlatform.Post(async () => await OnNodeExitedAsync(code));
         };
     }
 
@@ -282,7 +278,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private async Task LoadConfigAsync()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var path = ApplicationPaths.ConfigurationPath;
         try
         {
             if (File.Exists(path)) _config = JsonSerializer.Deserialize<AppConfig>(await File.ReadAllTextAsync(path, _lifetime.Token), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
@@ -295,7 +291,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void NormalizeTiers()
     {
         _config.Miner ??= new MinerConfig();
-        _config.SuprnovaMiner ??= new MinerConfig { Executable = "miner-suprnova/keryx-miner-supr.exe", StatsPort = 4067 };
+        _config.SuprnovaMiner ??= AppConfig.CreateSuprnovaConfig();
         _config.Node ??= new NodeConfig();
         _config.Tiers ??= [];
         if (_config.Tiers.Count == 0) _config.Tiers = TierConfig.CreateDefaults();
@@ -333,6 +329,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
             Raise(nameof(SelectedGpuCount));
             if (Gpus.Count > 0) AddApplicationLog(string.Format(T("LogDetectedGpuCount"), Gpus.Count));
+            if (OperatingSystem.IsLinux() && detected.Any(gpu =>
+                    Version.TryParse(gpu.DriverVersion, out var driver) && driver.Major < 595))
+                AddApplicationLog(T("LinuxReferenceNvidiaDriver"), LogSeverity.Warning);
             SelectedPowerGpu = Gpus.FirstOrDefault(x => x.Uuid == selectedPowerUuid) ?? Gpus.FirstOrDefault(x => x.IsSelected) ?? Gpus.FirstOrDefault();
             SetStatus(Gpus.Count == 0 ? "StatusNoGpu" : "StatusReady");
             if (IsSoloMode) await CheckNodeSyncAsync(_lifetime.Token);
@@ -386,7 +385,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var executable = IsSuprnovaMiner
                 ? MinerService.ResolveExecutablePath(SuprnovaMinerPath)
-                : MinerService.ResolveExecutablePath(_config.Miner.Executable, "keryx-miner.exe");
+                : MinerService.ResolveExecutablePath(_config.Miner.Executable, MiningExecutables.Reference);
             return File.Exists(executable);
         }
         catch { return false; }
@@ -400,12 +399,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private string FindSuprnovaMinerPath()
     {
-        var candidates = new[]
-        {
-            _config.SuprnovaMiner.Executable,
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads",
-                "keryx-miner-supr-windows-nvidia-pom", "keryx-miner-supr.exe")
-        };
+        var candidates = new List<string> { _config.SuprnovaMiner.Executable };
+        if (OperatingSystem.IsWindows())
+            candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads",
+                "keryx-miner-supr-windows-nvidia-pom", MiningExecutables.Suprnova));
         foreach (var candidate in candidates)
         {
             try
@@ -425,7 +422,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return IsValidWorker(normalized) ? normalized : "rig01";
     }
 
-    internal Func<MiningSession?, bool?>? ChooseNewSession { get; set; }
+    internal Func<MiningSession?, Task<bool?>>? ChooseNewSession { get; set; }
 
     private async Task StartAsync()
     {
@@ -453,7 +450,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 && TryParsePoolEndpoint(ActivePoolAddress, out var host, out var port)
                 ? $"{host.ToLowerInvariant()}:{port}" : rewardSource.ToString();
             var candidate = LatestCompatibleSession(rewardSource, sessionAddress, connectionKey, selected);
-            var create = ChooseNewSession is null ? true : ChooseNewSession(candidate);
+            var create = ChooseNewSession is null ? true : await ChooseNewSession(candidate);
             if (create is null || create == false && candidate is null) return;
             var resume = create == false ? candidate : null;
 
@@ -724,23 +721,20 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     if (DateTime.UtcNow - _lastMonitoringError > TimeSpan.FromMinutes(1))
                     {
                         _lastMonitoringError = DateTime.UtcNow;
-                        if (Application.Current?.Dispatcher is { HasShutdownStarted: false } logDispatcher)
-                            _ = logDispatcher.BeginInvoke(() => AddApplicationLog($"NVIDIA: {ex.Message}", LogSeverity.Warning));
+                        UiPlatform.Post(() => AddApplicationLog($"NVIDIA: {ex.Message}", LogSeverity.Warning));
                     }
                 }
                 var sampledAt = DateTimeOffset.UtcNow;
                 if (minerGeneration == _miner.Generation && _miner.IsRunning) api = await _statsApi.TryGetAsync(_activeMinerConfig.StatsAddress, _activeMinerConfig.StatsPort, ct);
-                if (Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-                    await dispatcher.InvokeAsync(() => ApplyMonitoring(metrics, minerGeneration == _miner.Generation ? api : null,
-                        minerGeneration == _miner.Generation ? sampledAt : null));
+                await UiPlatform.InvokeAsync(() => ApplyMonitoring(metrics, minerGeneration == _miner.Generation ? api : null,
+                    minerGeneration == _miner.Generation ? sampledAt : null));
                 await nodeCheck;
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (Application.Current?.Dispatcher is { HasShutdownStarted: false } dispatcher)
-                await dispatcher.InvokeAsync(() => AddApplicationLog($"Monitoring: {ex.Message}", LogSeverity.Warning));
+            await UiPlatform.InvokeAsync(() => AddApplicationLog($"Monitoring: {ex.Message}", LogSeverity.Warning));
         }
     }
 
@@ -869,16 +863,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private async Task CopyEscrowKeyAsync()
     {
-        try { if (!string.IsNullOrWhiteSpace(EscrowPublicKey)) Clipboard.SetText(EscrowPublicKey); }
+        try { if (!string.IsNullOrWhiteSpace(EscrowPublicKey)) await UiPlatform.CopyAsync(EscrowPublicKey); }
         catch (Exception ex) { EscrowStatus = ex.Message; }
-        await Task.CompletedTask;
     }
 
     private async Task PasteEscrowCertificateAsync()
     {
-        try { if (Clipboard.ContainsText()) EscrowCertificate = Clipboard.GetText(); }
+        try { if (await UiPlatform.PasteAsync() is { } text) EscrowCertificate = text; }
         catch (Exception ex) { EscrowStatus = ex.Message; }
-        await Task.CompletedTask;
     }
 
     private async Task SaveEscrowCertificateAsync()
@@ -887,8 +879,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!match.Success) { EscrowStatus = T("EscrowInvalid"); return; }
         try
         {
-            var executable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(_config.Miner.Executable), AppContext.BaseDirectory);
-            var folder = Path.GetDirectoryName(executable) ?? AppContext.BaseDirectory;
+            var executable = MinerService.ResolveExecutablePath(_config.Miner.Executable, MiningExecutables.Reference);
+            var folder = Path.GetDirectoryName(executable) ?? ApplicationPaths.ToolsDirectory;
             Directory.CreateDirectory(folder);
             await File.WriteAllTextAsync(Path.Combine(folder, "escrow.cert"), match.Value.ToLowerInvariant());
             EscrowCertificate = match.Value.ToLowerInvariant();
@@ -969,10 +961,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var normalized = language?.Equals("en", StringComparison.OrdinalIgnoreCase) == true ? "en" : "fr";
         Language = normalized;
-        var dictionaries = Application.Current.Resources.MergedDictionaries;
-        var current = dictionaries.FirstOrDefault(x => x.Source?.OriginalString.Contains("Strings.", StringComparison.OrdinalIgnoreCase) == true);
-        if (current is not null) dictionaries.Remove(current);
-        dictionaries.Add(new ResourceDictionary { Source = new Uri($"/PmnMinerApp;component/Resources/Strings.{normalized}.xaml", UriKind.Relative) });
+        UiPlatform.SetLanguage(normalized);
         foreach (var tier in TierOptions) tier.SetLanguage(normalized);
         foreach (var mode in MiningModeOptions) mode.SetLanguage(normalized);
         foreach (var miner in MinerOptions) miner.SetLanguage(normalized);
@@ -999,7 +988,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
     }
 
-    private static string T(string key) => Application.Current.TryFindResource(key) as string ?? key;
+    private static string T(string key) => UiPlatform.Text(key);
     private void SetStatus(string key)
     {
         _statusKey = key;

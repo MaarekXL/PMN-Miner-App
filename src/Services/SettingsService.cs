@@ -7,7 +7,7 @@ namespace PmnMinerApp.Services;
 public sealed class SettingsService
 {
     private readonly JsonSerializerOptions _json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
-    internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PmnMinerApp");
+    internal static string Folder => ApplicationPaths.UserDataDirectory;
     private static string PathName => Path.Combine(Folder, "settings.json");
     private static string LegacyPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "KeryxControl", "settings.json");

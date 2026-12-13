@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PMN Miner App
+Comment=Monitor and control Keryx mining
+Comment[fr]=Surveiller et piloter le minage Keryx
+Exec=pmn-miner-app
+Icon=pmn-miner-app
+Terminal=false
+Categories=Utility;

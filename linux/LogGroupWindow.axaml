@@ -1,0 +1,13 @@
+<Window xmlns:ui="using:PmnMinerApp.Infrastructure" x:Class="PmnMinerApp.LogGroupWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource ActivityLogOpenGroup}" Icon="avares://PmnMinerApp/Resources/PmnMinerApp.ico" Width="750" Height="425"
+        MinWidth="460" MinHeight="245" WindowStartupLocation="CenterOwner" Background="{StaticResource Canvas}"
+        Foreground="{StaticResource Ink}" FontFamily="{StaticResource BodyFont}">
+    <DockPanel Margin="16">
+        <Button DockPanel.Dock="Bottom" Content="{DynamicResource Close}" IsCancel="True" Click="Close_Click"
+                HorizontalAlignment="Right" MinWidth="86" Margin="0,10,0,0"/>
+        <TextBox x:Name="Messages" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" Padding="10"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+    </DockPanel>
+</Window>

@@ -3,13 +3,25 @@ namespace PmnMinerApp.Models;
 public sealed class AppConfig
 {
     public MinerConfig Miner { get; set; } = new();
-    public MinerConfig SuprnovaMiner { get; set; } = new()
-    {
-        Executable = "miner-suprnova/keryx-miner-supr.exe",
-        StatsPort = 4067
-    };
+    public MinerConfig SuprnovaMiner { get; set; } = CreateSuprnovaConfig();
     public NodeConfig Node { get; set; } = new();
     public List<TierConfig> Tiers { get; set; } = [];
+
+    internal static MinerConfig CreateSuprnovaConfig() => new()
+    {
+        Executable = $"miner-suprnova/{MiningExecutables.Suprnova}",
+        StatsPort = 4067
+    };
+}
+
+internal static class MiningExecutables
+{
+    internal static string Reference => WithPlatformExtension("keryx-miner");
+    internal static string Suprnova => OperatingSystem.IsLinux() ? "run.sh" : WithPlatformExtension("keryx-miner-supr");
+    internal static string Node => WithPlatformExtension("keryxd");
+    internal static string Ipfs => WithPlatformExtension("ipfs");
+
+    private static string WithPlatformExtension(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 }
 
 public enum MinerBackend
@@ -20,13 +32,13 @@ public enum MinerBackend
 
 public sealed class NodeConfig
 {
-    public string Executable { get; set; } = "keryxd/keryxd.exe";
-    public string DataDirectory { get; set; } = "../KeryxData";
+    public string Executable { get; set; } = $"keryxd/{MiningExecutables.Node}";
+    public string DataDirectory { get; set; } = OperatingSystem.IsLinux() ? "KeryxData" : "../KeryxData";
 }
 
 public sealed class MinerConfig
 {
-    public string Executable { get; set; } = "miner/keryx-miner.exe";
+    public string Executable { get; set; } = $"miner/{MiningExecutables.Reference}";
     public int StopTimeoutSeconds { get; set; } = 8;
     public string StatsAddress { get; set; } = "127.0.0.1";
     public int StatsPort { get; set; } = 3338;

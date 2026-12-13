@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Canvas" Color="#171C21"/>
+    <SolidColorBrush x:Key="Input" Color="#171D22"/>
+    <SolidColorBrush x:Key="Panel" Color="#232A30"/>
+    <SolidColorBrush x:Key="Raised" Color="#2B343C"/>
+    <SolidColorBrush x:Key="Line" Color="#394952"/>
+    <SolidColorBrush x:Key="Ink" Color="#F0F4F7"/>
+    <SolidColorBrush x:Key="Muted" Color="#AEC0C6"/>
+    <SolidColorBrush x:Key="Cyan" Color="#70DBB0"/>
+    <SolidColorBrush x:Key="Red" Color="#BA3249"/>
+    <SolidColorBrush x:Key="RedText" Color="#FF899B"/>
+    <SolidColorBrush x:Key="Warning" Color="#FFD175"/>
+    <SolidColorBrush x:Key="ChartGrid" Color="#3B5059"/>
+    <LinearGradientBrush x:Key="ChartFill" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#4A70DBB0" Offset="0"/>
+        <GradientStop Color="#0570DBB0" Offset="1"/>
+    </LinearGradientBrush>
+    <FontFamily x:Key="DisplayFont">DejaVu Sans</FontFamily>
+    <FontFamily x:Key="BodyFont">DejaVu Sans</FontFamily>
+    <StreamGeometry x:Key="BoltIcon">M9,1 3,10 8,10 7,17 15,7 10,7 12,1Z</StreamGeometry>
+    <StreamGeometry x:Key="TemperatureIcon">M7,10 V4 A2,2 0 0 1 11,4 V10 A4,4 0 1 1 7,10 M9,6 V13</StreamGeometry>
+    <StreamGeometry x:Key="EfficiencyIcon">M2,15 A7,7 0 1 1 16,15 M9,13 L13,7</StreamGeometry>
+    <StreamGeometry x:Key="ShareIcon">M2,8 L5,11 10,5 M12,10 L17,15 M17,10 L12,15</StreamGeometry>
+    <StreamGeometry x:Key="ChipIcon">M4,4 H14 V14 H4 Z M7,7 H11 V11 H7 Z M1,6 H4 M1,12 H4 M14,6 H17 M14,12 H17 M6,1 V4 M12,1 V4 M6,14 V17 M12,14 V17</StreamGeometry>
+    <StreamGeometry x:Key="ControlIcon">M2,5 H16 M2,13 H16 M5,2 V8 M12,10 V16</StreamGeometry>
+    <StreamGeometry x:Key="TerminalIcon">M2,3 H16 V15 H2 Z M5,6 L8,9 5,12 M10,12 H13</StreamGeometry>
+</ResourceDictionary>

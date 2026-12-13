@@ -22,6 +22,8 @@
     <Compile Include="..\Services\RawLogArchive.cs" Link="Source\RawLogArchive.cs" />
     <Compile Include="..\Services\NodeSyncService.cs" Link="Source\NodeSyncService.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="LinuxProcessTests.cs" />
+    <Compile Include="../Services/ApplicationPaths.cs" Link="Source/ApplicationPaths.cs" />
     <Compile Include="RewardsTests.cs" />
     <Compile Include="..\Models\InferenceWallet.cs" Link="Source\InferenceWallet.cs" />
     <Compile Include="SessionHistoryTests.cs" />

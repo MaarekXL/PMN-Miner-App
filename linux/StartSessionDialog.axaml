@@ -1,0 +1,32 @@
+<Window xmlns:ui="using:PmnMinerApp.Infrastructure" x:Class="PmnMinerApp.StartSessionDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource StartSessionTitle}" Icon="avares://PmnMinerApp/Resources/PmnMinerApp.ico"
+        Width="520" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        FontFamily="{StaticResource BodyFont}" FontSize="13" UseLayoutRounding="True">
+    <Border Classes="Card" Margin="16" Padding="18">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Border Width="44" Height="44" VerticalAlignment="Top" Margin="0,0,12,0"
+                        CornerRadius="10" Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                    <Image Source="avares://PmnMinerApp/Resources/PmnMark.png" Margin="5" Stretch="Uniform"/>
+                </Border>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{DynamicResource StartNewSessionQuestion}" Classes="PanelTitle"
+                               FontSize="16" TextWrapping="Wrap" Foreground="{StaticResource Ink}"/>
+                    <TextBlock x:Name="SessionDetail" TextWrapping="Wrap" Margin="0,8,0,0" Classes="Caption"/>
+                </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button x:Name="CancelSession" Content="{DynamicResource StartSessionCancel}" IsCancel="True" Click="Close_Click"
+                        MinWidth="84" Margin="0,0,8,0"/>
+                <Button x:Name="ResumeSession" Content="{DynamicResource StartSessionResume}" Click="ResumeSession_Click"
+                        MinWidth="106" Margin="0,0,8,0" Foreground="{StaticResource Cyan}"/>
+                <Button x:Name="CreateSession" Content="{DynamicResource StartSessionCreate}" Click="CreateSession_Click"
+                        MinWidth="105" IsDefault="True" Classes="Primary"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

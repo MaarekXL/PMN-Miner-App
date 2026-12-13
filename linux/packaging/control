@@ -1,0 +1,15 @@
+Package: pmn-miner-app
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: MaarekXL <guillaume.pierrot@laposte.net>
+Installed-Size: @SIZE@
+Depends: ca-certificates, libc6 (>= 2.34), libgcc-s1, libgssapi-krb5-2, libicu76, libssl3t64, libstdc++6, tzdata, libx11-6, libx11-xcb1, libice6, libsm6, libfontconfig1, fonts-dejavu-core
+Recommends: xdg-utils
+Suggests: libnotify-bin, xwayland
+Homepage: https://github.com/MaarekXL/PMN-Miner-App
+Description: desktop console for Keryx mining
+ Monitor Keryx mining, NVIDIA GPU telemetry, activity logs, session
+ history and rewards. The package includes the .NET runtime. Keryx
+ miners and the optional solo node are installed separately.
