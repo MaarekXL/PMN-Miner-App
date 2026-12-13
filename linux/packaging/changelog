@@ -1,0 +1,6 @@
+pmn-miner-app (@VERSION@) trixie; urgency=medium
+
+  * Package the Avalonia port for Debian 13 amd64.
+  * Provide a desktop launcher and per-user tool directories.
+
+ -- MaarekXL <guillaume.pierrot@laposte.net>  Sun, 13 Dec 2026 15:34:00 +0100

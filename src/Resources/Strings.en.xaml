@@ -17,7 +17,7 @@
  <sys:String x:Key="SuprnovaMinerFolder" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">SUPRNOVA FOLDER / EXECUTABLE</sys:String>
  <sys:String x:Key="Browse" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">BROWSE</sys:String>
  <sys:String x:Key="SuprnovaMinerReady" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Suprnova miner detected</sys:String>
- <sys:String x:Key="SuprnovaMinerMissing" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Select keryx-miner-supr.exe</sys:String>
+ <sys:String x:Key="SuprnovaMinerMissing" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Select the Suprnova miner launcher.</sys:String>
  <sys:String x:Key="PowerControl" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU power</sys:String>
  <sys:String x:Key="PowerGpu" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU TO ADJUST</sys:String>
  <sys:String x:Key="PowerLimit" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Power limit</sys:String>
@@ -100,7 +100,7 @@
  <sys:String x:Key="LogNodeStopped" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">keryxd node stopped.</sys:String>
  <sys:String x:Key="LogNodeExited" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The keryxd node exited unexpectedly (code {0}).</sys:String>
  <sys:String x:Key="LogMinerStoppedNodeExit" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The miner was stopped because the managed node exited.</sys:String>
- <sys:String x:Key="LogNodeMissingExe" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">keryxd.exe was not found in the keryxd folder.</sys:String>
+ <sys:String x:Key="LogNodeMissingExe" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The keryxd binary was not found in the keryxd folder.</sys:String>
  <sys:String x:Key="LogIpfsPortChanged" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">IPFS: port {0} was busy; the gateway now uses port {1}.</sys:String>
  <sys:String x:Key="LogIpfsTempRemoved" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">IPFS: stale blocks/.temp data was removed safely. Models and block data were not touched.</sys:String>
  <sys:String x:Key="LogStatsPortChanged" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Statistics: port {0} was busy; the miner will use port {1}.</sys:String>
@@ -231,4 +231,7 @@
  <sys:String x:Key="LogRecentView" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">This view shows recent messages. Export Raw saves the full log for this app run.</sys:String>
  <sys:String x:Key="LogArchiveUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Raw log unavailable</sys:String>
  <sys:String x:Key="LogGroupPreview" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Recent messages in this group. Export Raw includes the full group.</sys:String>
+ <sys:String x:Key="DialogYes" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Yes</sys:String>
+ <sys:String x:Key="DialogNo" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No</sys:String>
+ <sys:String x:Key="LinuxReferenceNvidiaDriver" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Keryx reference miner 0.6.4-PoM requires NVIDIA driver 595 or later.</sys:String>
 </ResourceDictionary>

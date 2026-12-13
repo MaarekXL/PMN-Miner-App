@@ -1,0 +1,3 @@
+#!/bin/sh
+export PMN_MINER_APP_PACKAGED=1
+exec /usr/lib/pmn-miner-app/PmnMinerApp "$@"

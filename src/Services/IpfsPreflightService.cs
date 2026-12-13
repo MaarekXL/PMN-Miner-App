@@ -42,7 +42,7 @@ public sealed class IpfsPreflightService
             if (!existingKuboWasRunning)
             {
                 temporaryRemoved = await RepairTemporaryDirectoryAsync(config, ct);
-                RotateKuboLogIfNeeded();
+                RotateKuboLogIfNeeded(paths.MinerFolder);
             }
             return new(false, TemporaryDirectoryRemoved: temporaryRemoved, KuboWasRunning: existingKuboWasRunning);
         }
@@ -64,7 +64,7 @@ public sealed class IpfsPreflightService
             if (!IsPortAvailable(apiPort))
                 throw new InvalidOperationException($"IPFS API port {apiPort} is already in use by another service.");
             temporaryRemoved = await RepairTemporaryDirectoryAsync(config, ct);
-            RotateKuboLogIfNeeded();
+            RotateKuboLogIfNeeded(paths.MinerFolder);
         }
 
         var gatewayPort = ParseTcpPort(addresses["Gateway"]?.GetValue<string>()) ?? 8080;
@@ -132,10 +132,10 @@ public sealed class IpfsPreflightService
 
     private static IpfsPaths GetPaths(MinerConfig config)
     {
-        var minerExecutable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(config.Executable), AppContext.BaseDirectory);
-        var minerFolder = Path.GetDirectoryName(minerExecutable) ?? AppContext.BaseDirectory;
+        var minerExecutable = MinerService.ResolveExecutablePath(config.Executable, MiningExecutables.Reference);
+        var minerFolder = Path.GetDirectoryName(minerExecutable) ?? ApplicationPaths.ToolsDirectory;
         var repository = Path.GetFullPath(Path.Combine(minerFolder, ".ipfs"));
-        return new(minerFolder, Path.Combine(minerFolder, "ipfs.exe"), repository, Path.Combine(repository, "config"));
+        return new(minerFolder, Path.Combine(minerFolder, MiningExecutables.Ipfs), repository, Path.Combine(repository, "config"));
     }
 
     private static async Task<JsonObject> ReadConfigurationAsync(string path, CancellationToken ct)
@@ -160,11 +160,12 @@ public sealed class IpfsPreflightService
         File.Move(temporary, path, true);
     }
 
-    private static void RotateKuboLogIfNeeded()
+    private static void RotateKuboLogIfNeeded(string minerFolder)
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".keryx");
+            var home = OperatingSystem.IsLinux() ? minerFolder : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var folder = Path.Combine(home, ".keryx");
             var path = Path.Combine(folder, "kubo.log");
             if (!File.Exists(path) || new FileInfo(path).Length <= MaximumKuboLogBytes) return;
             File.Move(path, path + ".1", true);
@@ -184,6 +185,7 @@ public sealed class IpfsPreflightService
             CreateNoWindow = true
         };
         psi.ArgumentList.Add("init");
+        if (OperatingSystem.IsLinux()) psi.Environment["HOME"] = workingDirectory;
         psi.Environment["IPFS_PATH"] = repository;
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("IPFS repository initialization failed.");
         var output = process.StandardOutput.ReadToEndAsync(ct);

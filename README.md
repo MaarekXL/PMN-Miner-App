@@ -1,8 +1,8 @@
 # PMN Miner App
 
-PMN Miner App is a [Parmeton Network](https://parmeton-network.com/) Windows x64 mining console with Keryx support. It provides solo and pool mining on NVIDIA GPUs, hashrate history, GPU telemetry, power controls, and session rewards. The interface supports English and French.
+PMN Miner App is a [Parmeton Network](https://parmeton-network.com/) mining console for Keryx on Windows x64 and Debian 13 amd64. It provides solo and pool mining on NVIDIA GPUs, hashrate history, GPU telemetry, power controls, and session rewards. The interface supports English and French.
 
-## Getting started
+## Getting started on Windows
 
 1. Extract the portable Windows package into a writable folder.
 2. Extract [Keryx Miner 0.6.4-PoM for Windows](https://github.com/Keryx-Labs/keryx-miner/releases/tag/v0.6.4-PoM) into `miner`, including its DLLs. This miner requires NVIDIA driver 595 or later.
@@ -11,6 +11,12 @@ PMN Miner App is a [Parmeton Network](https://parmeton-network.com/) Windows x64
 5. Choose **Start**. Select **Yes** to create a session or **No** to resume the latest compatible session for the same wallet, mining mode and GPUs. Resuming keeps the saved rates and excludes time spent stopped.
 
 The portable package includes the .NET runtime. Download the miner and node separately using the links above. The first mining run may download a PoM model. The app imports existing preferences on first use and saves them in `%LOCALAPPDATA%\PmnMinerApp\settings.json`.
+
+## Debian 13
+
+Download the [Debian 13 amd64 package](https://github.com/MaarekXL/PMN-Miner-App/releases/tag/v1.0.4) and install it with `sudo apt install ./pmn-miner-app_1.0.4-1_amd64.deb`. Open **PMN Miner App** from your application menu or run `pmn-miner-app`. The package includes the .NET runtime. The [Debian package setup guide](linux/packaging/README.Debian) covers NVIDIA driver requirements, the separate Linux miner downloads and per-user tool directories.
+
+Build the package with `./linux/packaging/build-deb.sh` using the .NET 10 SDK, Python 3 and `dpkg-deb`. See the [Debian 13 build and setup guide in French](linux/DEBIAN13.md) for the portable build and validation details.
 
 ## Keryx session rewards
 

@@ -10,6 +10,7 @@ void Check(bool condition, string name)
 }
 
 await SessionHistoryTests.RunAsync(Check);
+await LinuxProcessTests.RunAsync(Check);
 
 await ActivityLogTests.RunAsync(Check, args.Length == 1 && int.TryParse(args[0], out var nodePort) ? nodePort : null);
 

@@ -23,9 +23,9 @@ public sealed class NodeService : IAsyncDisposable
             if (IsOwnedRunning) return;
             _process?.Dispose();
             _process = null;
-            var executable = Path.GetFullPath(Environment.ExpandEnvironmentVariables(config.Executable), AppContext.BaseDirectory);
-            if (!File.Exists(executable)) throw new FileNotFoundException("keryxd.exe is missing.", executable);
-            var data = Path.GetFullPath(Environment.ExpandEnvironmentVariables(config.DataDirectory), AppContext.BaseDirectory);
+            var executable = MinerService.ResolveExecutablePath(config.Executable, MiningExecutables.Node);
+            if (!File.Exists(executable)) throw new FileNotFoundException($"{MiningExecutables.Node} is missing.", executable);
+            var data = Path.GetFullPath(Environment.ExpandEnvironmentVariables(config.DataDirectory), ApplicationPaths.ToolsDirectory);
             Directory.CreateDirectory(data);
             var psi = new ProcessStartInfo(executable)
             {

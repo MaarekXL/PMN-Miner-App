@@ -1,0 +1,40 @@
+<Window xmlns:ui="using:PmnMinerApp.Infrastructure" x:Class="PmnMinerApp.RewardsWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource RewardsTitle}" Icon="avares://PmnMinerApp/Resources/PmnMinerApp.ico" Width="640" Height="460" MinWidth="520" MinHeight="300"
+        Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}" WindowStartupLocation="CenterOwner"
+        FontFamily="{StaticResource BodyFont}" FontSize="13">
+    <Grid Margin="20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Text="{DynamicResource RewardsTitle}" Classes="PanelTitle" Margin="0,0,0,12"/>
+        <Border Grid.Row="1" Classes="Card" Padding="0">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="{StaticResource Raised}" Padding="12,9" CornerRadius="12,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="122"/><ColumnDefinition/><ColumnDefinition Width="132"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource RewardsTime}" Classes="Caption"/>
+                        <TextBlock Grid.Column="1" Text="{DynamicResource RewardsType}" Classes="Caption"/>
+                        <TextBlock Grid.Column="2" Text="{DynamicResource RewardsAmount}" Classes="Caption"/>
+                    </Grid>
+                </Border>
+                <ListBox x:Name="Entries" Background="Transparent" BorderThickness="0" Padding="5"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="122"/><ColumnDefinition/><ColumnDefinition Width="132"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding LocalTime}" Classes="Caption" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Description}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,5,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Amount}" Foreground="{StaticResource Cyan}" FontFamily="{StaticResource BodyFont}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Amount}"/>
+                                <Button Grid.Column="3" Content="{DynamicResource RewardSeeTransaction}" Tag="{Binding Transaction}" Click="OpenTransaction_Click"
+                                        MinHeight="24" Padding="7,3" HorizontalAlignment="Right" IsVisible="{Binding Transaction, Converter={x:Static ui:ViewConverters.HasValue}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+        <Button Grid.Row="2" Content="{DynamicResource Close}" IsCancel="True" Click="Close_Click" Margin="0,10,0,0" MinWidth="96" HorizontalAlignment="Right"/>
+    </Grid>
+</Window>

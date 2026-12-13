@@ -1,0 +1,31 @@
+PMN Miner App for Debian 13 (amd64)
+==================================
+
+Install the local package with apt, then open PMN Miner App from the
+desktop menu or run pmn-miner-app from a regular user's terminal.
+The desktop app runs on X11 or with XWayland. Its .NET runtime is included.
+
+Launch the application once to create the personal tool directories under
+${XDG_DATA_HOME:-$HOME/.local/share}/PmnMinerApp. Place the Linux releases
+in that directory with the following layout:
+
+  miner/keryx-miner       Keryx Miner 0.6.4-PoM with its adjacent libraries
+  keryxd/keryxd           Keryx Node 1.6.9-PoM for managed solo mining
+  miner-suprnova/run.sh   NVIDIA Suprnova 0.18.4 with its package contents
+
+Linux downloads
+  https://github.com/Keryx-Labs/keryx-miner/releases/tag/v0.6.4-PoM
+  https://github.com/Keryx-Labs/keryx-node/releases/tag/v1.6.9-PoM
+  https://github.com/ocminer/keryx-miner-supr/releases/tag/v0.18.4
+
+The reference miner requires an NVIDIA driver version 595 or later.
+Select the Suprnova build for your GPU and driver using the pool guide.
+  https://krx.suprnova.cc/StartMining.html
+
+For a personal configuration override, copy
+/usr/lib/pmn-miner-app/appsettings.json to your PMN Miner App data directory
+and edit the copy. Relative tool and node data paths in the configuration
+are resolved from that data directory.
+
+Package upgrades and removal leave personal miners, preferences, node data,
+history and the reward database in the user's data directory.

@@ -51,6 +51,7 @@ public sealed class NvidiaService
     private static async Task<string> RunAsync(string arguments, CancellationToken ct)
     {
         using var process = new Process { StartInfo = new ProcessStartInfo("nvidia-smi", arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true } };
+        if (OperatingSystem.IsLinux()) process.StartInfo.Environment["LC_ALL"] = "C";
         try { if (!process.Start()) throw new InvalidOperationException("Impossible de lancer nvidia-smi."); }
         catch (Exception ex) { throw new InvalidOperationException("nvidia-smi est introuvable. Installez ou mettez à jour le pilote NVIDIA.", ex); }
         var stdout = process.StandardOutput.ReadToEndAsync(ct);

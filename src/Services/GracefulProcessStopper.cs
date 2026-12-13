@@ -5,6 +5,7 @@ namespace PmnMinerApp.Services;
 
 internal static class GracefulProcessStopper
 {
+    private const int SigInt = 2;
     private const uint CtrlCEvent = 0;
     private const uint AttachParentProcess = 0xFFFFFFFF;
 
@@ -14,6 +15,8 @@ internal static class GracefulProcessStopper
 
         if (OperatingSystem.IsWindows())
             TrySendCtrlC(process.Id);
+        else if (OperatingSystem.IsLinux())
+            _ = SendSignal(process.Id, SigInt);
         else
             TryCloseMainWindow(process);
 
@@ -58,6 +61,9 @@ internal static class GracefulProcessStopper
             try { AttachConsole(AttachParentProcess); } catch { }
         }
     }
+
+    [DllImport("libc", EntryPoint = "kill")]
+    private static extern int SendSignal(int processId, int signal);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
