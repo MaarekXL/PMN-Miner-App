@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using PmnMinerApp.Infrastructure;
@@ -53,6 +54,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private int _escrowKeyLinesRemaining;
     private MinerStats _fallbackStats = new();
     private DateTime _minerStartedAtUtc = DateTime.MinValue;
+
+    public string VersionFooter { get; } =
+        $"v{typeof(MainViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion}  ·  Keryx H18";
 
     public ObservableCollection<GpuDeviceViewModel> Gpus { get; } = [];
     public ObservableCollection<TierOptionViewModel> TierOptions { get; } = [];

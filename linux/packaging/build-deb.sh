@@ -6,6 +6,12 @@ packaging_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$packaging_dir/../.." && pwd)
 project="$repo_dir/linux/PmnMinerApp.Linux.csproj"
 output_dir=${1:-"$repo_dir/artifacts"}
+version=${2:-}
+if [ -z "$version" ]; then
+    version=$(dotnet msbuild "$project" -nologo -getProperty:Version)
+fi
+debian_version=$(printf '%s' "$version" | sed 's/-/~/')-1
+dpkg --validate-version "$debian_version"
 mkdir -p "$output_dir"
 
 stage=$(mktemp -d)
@@ -15,8 +21,7 @@ app_dir="$stage/usr/lib/pmn-miner-app"
 doc_dir="$stage/usr/share/doc/pmn-miner-app"
 
 dotnet publish "$project" -c Release -r linux-x64 --self-contained true \
-    -p:DebugType=none -o "$app_dir"
-version=$(dotnet msbuild "$project" -nologo -getProperty:Version)
+    "-p:Version=$version" -p:DebugType=none -o "$app_dir"
 
 install -Dm755 "$packaging_dir/pmn-miner-app" "$stage/usr/bin/pmn-miner-app"
 install -Dm644 "$packaging_dir/pmn-miner-app.desktop" "$stage/usr/share/applications/pmn-miner-app.desktop"
@@ -28,7 +33,7 @@ rm -r -- "$app_dir/miner" "$app_dir/miner-suprnova" "$app_dir/keryxd" "$app_dir/
 rm -- "$app_dir/README.md"
 find "$app_dir" -type f -exec chmod 0644 {} +
 chmod 0755 "$app_dir/PmnMinerApp" "$app_dir/createdump"
-sed "s/@VERSION@/$version-1/" "$packaging_dir/changelog" | gzip -n -9 > "$doc_dir/changelog.Debian.gz"
+sed "s/@VERSION@/$debian_version/" "$packaging_dir/changelog" | gzip -n -9 > "$doc_dir/changelog.Debian.gz"
 
 # Include the runtime's notices and licenses carried by the resolved NuGet packages.
 python3 - "$repo_dir/linux/obj/project.assets.json" "$app_dir" "$doc_dir/licenses" <<'PY'
@@ -62,7 +67,7 @@ PY
 
 mkdir "$stage/DEBIAN"
 size=$(du -sk "$stage/usr" | cut -f 1)
-sed -e "s/@VERSION@/$version-1/" -e "s/@SIZE@/$size/" "$packaging_dir/control" > "$stage/DEBIAN/control"
+sed -e "s/@VERSION@/$debian_version/" -e "s/@SIZE@/$size/" "$packaging_dir/control" > "$stage/DEBIAN/control"
 (
     cd "$stage"
     find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums

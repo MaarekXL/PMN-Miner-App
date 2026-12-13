@@ -14,7 +14,7 @@ The portable package includes the .NET runtime. Download the miner and node sepa
 
 ## Debian 13
 
-Download the [Debian 13 amd64 package](https://github.com/MaarekXL/PMN-Miner-App/releases/tag/v1.0.4) and install it with `sudo apt install ./pmn-miner-app_1.0.4-1_amd64.deb`. Open **PMN Miner App** from your application menu or run `pmn-miner-app`. The package includes the .NET runtime. The [Debian package setup guide](linux/packaging/README.Debian) covers NVIDIA driver requirements, the separate Linux miner downloads and per-user tool directories.
+Download the [Debian 13 amd64 package](https://github.com/MaarekXL/PMN-Miner-App/releases/latest) and install the downloaded file with APT. Open **PMN Miner App** from your application menu or run `pmn-miner-app`. The package includes the .NET runtime. The [Debian package setup guide](linux/packaging/README.Debian) covers NVIDIA driver requirements, the separate Linux miner downloads and per-user tool directories.
 
 Build the package with `./linux/packaging/build-deb.sh` using the .NET 10 SDK, Python 3 and `dpkg-deb`. See the [Debian 13 build and setup guide in French](linux/DEBIAN13.md) for the portable build and validation details.
 
@@ -53,6 +53,10 @@ dotnet build src/PmnMinerApp.csproj -c Release
 dotnet run --project src/Tests/PmnMinerApp.SmokeTests.csproj -c Release
 dotnet publish src/PmnMinerApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o artifacts/PMN-Miner-App-win-x64
 ```
+
+## Version releases
+
+Push a new tag such as `v1.2.3` to build the Windows x64 ZIP and the Debian 13 amd64 package. The release workflow takes the version from the tag and publishes both files on one GitHub release after both builds and their smoke tests pass. Tags such as `v1.2.3-rc.1` create prereleases. The Actions **Run workflow** button builds a specified version for testing without publishing a release.
 
 ## Typography
 

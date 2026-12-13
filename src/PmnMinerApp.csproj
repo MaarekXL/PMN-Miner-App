@@ -16,10 +16,7 @@
     <Description>Parmeton Network mining console with Keryx support.</Description>
     <RootNamespace>PmnMinerApp</RootNamespace>
     <Version>1.0.4</Version>
-    <InformationalVersion>1.0.4</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <AssemblyVersion>1.0.4.0</AssemblyVersion>
-    <FileVersion>1.0.4.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
@@ -45,4 +42,10 @@
     <None Update="miner-suprnova\.gitkeep"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
     <None Update="keryxd\.gitkeep"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></None>
   </ItemGroup>
+  <!-- The temporary WPF markup assembly also needs the generated gRPC types. -->
+  <Target Name="CompileNodeProtocolForMarkup" BeforeTargets="GenerateTemporaryTargetAssembly" DependsOnTargets="Protobuf_Compile">
+    <ItemGroup>
+      <_GeneratedCodeFiles Include="@(_Protobuf_CodeCompile)" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,0 +1,164 @@
+name: Build and publish releases
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build without publishing (for example 1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    name: Resolve release version
+    if: github.event_name == 'workflow_dispatch' || github.event.created
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - name: Validate version
+        id: version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="$REQUESTED_VERSION"
+          fi
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            printf 'Expected a version like 1.2.3 or 1.2.3-rc.1.\n' >&2
+            exit 1
+          fi
+          printf 'number=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Build Windows x64 ZIP
+    needs: version
+    runs-on: windows-2025
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          skip-lts-prepass: true
+      - name: Run smoke tests
+        run: dotnet run --project src/Tests/PmnMinerApp.SmokeTests.csproj -c Release
+      - name: Publish the Windows app
+        run: >
+          dotnet publish src/PmnMinerApp.csproj -c Release -r win-x64 --self-contained true
+          "-p:Version=$env:RELEASE_VERSION" -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o artifacts/windows
+      - name: Create the portable ZIP
+        shell: pwsh
+        run: |
+          $archive = Join-Path $PWD.Path "artifacts/PMN-Miner-App-$env:RELEASE_VERSION-win-x64.zip"
+          $publishDirectory = Join-Path $PWD.Path 'artifacts/windows'
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($publishDirectory, $archive)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-x64
+          path: artifacts/PMN-Miner-App-${{ env.RELEASE_VERSION }}-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  debian:
+    name: Build Debian 13 amd64 package
+    needs: version
+    runs-on: ubuntu-24.04
+    container: debian:13-slim
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git python3 xz-utils libgssapi-krb5-2 libicu76 libssl3t64
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          skip-lts-prepass: true
+      - name: Run smoke tests
+        env:
+          DOTNET_ROLL_FORWARD: Major
+        run: dotnet run --project src/Tests/PmnMinerApp.SmokeTests.csproj -c Release
+      - name: Build and verify the Debian package
+        shell: bash
+        run: |
+          linux/packaging/build-deb.sh artifacts "$RELEASE_VERSION"
+          debian_version="${RELEASE_VERSION/-/\~}"
+          package="artifacts/pmn-miner-app_${debian_version}-1_amd64.deb"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          test "$(dpkg-deb -f "$package" Version)" = "$debian_version-1"
+          if [[ "$debian_version" != "$RELEASE_VERSION" ]]; then
+            mv "$package" "artifacts/pmn-miner-app_${RELEASE_VERSION}-1_amd64.deb"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-debian13-amd64
+          path: artifacts/pmn-miner-app_${{ env.RELEASE_VERSION }}-1_amd64.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish both packages to GitHub Releases
+    if: github.event_name == 'push' && github.event.created
+    needs: [version, windows, debian]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          zip="PMN-Miner-App-${RELEASE_VERSION}-win-x64.zip"
+          deb="pmn-miner-app_${RELEASE_VERSION}-1_amd64.deb"
+          test -s "dist/$zip"
+          test -s "dist/$deb"
+
+          release_flags=()
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            release_flags+=(--prerelease)
+          fi
+
+          if release=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets); then
+            if jq -e '.isDraft' <<< "$release" >/dev/null; then
+              gh release upload "$GITHUB_REF_NAME" "dist/$zip" "dist/$deb" --clobber
+              gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false "${release_flags[@]}"
+            elif jq -e --arg zip "$zip" --arg deb "$deb" \
+              '[.assets[] | select(.state == "uploaded") | .name] | (index($zip) != null and index($deb) != null)' \
+              <<< "$release" >/dev/null; then
+              printf 'Both packages are already published for %s.\n' "$GITHUB_REF_NAME"
+            else
+              printf 'The published release %s is missing an expected package.\n' "$GITHUB_REF_NAME" >&2
+              exit 1
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "dist/$zip" "dist/$deb" \
+              --verify-tag --title "PMN Miner App $RELEASE_VERSION" --generate-notes "${release_flags[@]}"
+          fi
