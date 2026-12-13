@@ -1,0 +1,39 @@
+<Window x:Class="PmnMinerApp.SessionComparisonWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource HistoryCompare}" Icon="Resources/PmnMinerApp.ico" Width="700" MinWidth="590"
+        SizeToContent="Height" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="CenterOwner" FontFamily="{StaticResource BodyFont}" FontSize="13">
+    <DockPanel Margin="20">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Label Content="{DynamicResource HistoryCompareWith}" Target="{Binding ElementName=CompareWith}"
+                   Foreground="{StaticResource Ink}" Padding="0,0,12,0" VerticalAlignment="Center"/>
+            <ComboBox x:Name="CompareWith" DisplayMemberPath="Label" SelectionChanged="CompareWith_Changed"/>
+        </DockPanel>
+        <Button DockPanel.Dock="Bottom" Content="{DynamicResource Close}" IsCancel="True"
+                MinWidth="86" HorizontalAlignment="Right" Margin="0,12,0,0"/>
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" x:Name="BaselineLabel" TextWrapping="Wrap" Foreground="{StaticResource Cyan}" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" x:Name="ComparisonLabel" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                </Grid>
+                <ItemsControl x:Name="Metrics">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Baseline}" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Comparison}" FontWeight="SemiBold"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </DockPanel>
+</Window>

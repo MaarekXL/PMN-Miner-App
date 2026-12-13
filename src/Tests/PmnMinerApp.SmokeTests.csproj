@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
     <PackageReference Include="Google.Protobuf" Version="3.34.1" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageReference Include="Grpc.AspNetCore.Server" Version="2.85.0" />
@@ -27,6 +28,7 @@
     <Compile Include="..\Models\GpuInfo.cs" Link="Source\GpuInfo.cs" />
     <Compile Include="..\Services\SessionHistoryStore.cs" Link="Source\SessionHistoryStore.cs" />
     <Compile Include="..\Models\SessionRewards.cs" Link="Source\SessionRewards.cs" />
+    <Compile Include="..\Services\RewardCache.cs" Link="Source\RewardCache.cs" />
     <Compile Include="..\Services\RewardService.cs" Link="Source\RewardService.cs" />
     <Compile Include="..\Models\AppConfig.cs" Link="Source\AppConfig.cs" />
     <Compile Include="..\Models\TrayModels.cs" Link="Source\TrayModels.cs" />

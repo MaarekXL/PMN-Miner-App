@@ -106,15 +106,15 @@ Check(tooltip.Length <= 63, "tray tooltip Windows length limit");
 var health = new MiningHealthMonitor();
 var healthStart = health.Evaluate(start, true, true, 0, 70, false);
 Check(healthStart.NewAlerts.Count == 0, "zero hashrate must not alert immediately");
-Check(health.Evaluate(start.AddMinutes(2).AddSeconds(59), true, true, 0, 70, false).NewAlerts.Count == 0,
+Check(health.Evaluate(start.AddMinutes(4).AddSeconds(59), true, true, 0, 70, false).NewAlerts.Count == 0,
     "zero hashrate grace period");
-var zeroAlert = health.Evaluate(start.AddMinutes(3), true, true, 0, 70, false);
+var zeroAlert = health.Evaluate(start.AddMinutes(5), true, true, 0, 70, false);
 Check(zeroAlert.ZeroHashrateWarning
     && zeroAlert.NewAlerts.SingleOrDefault()?.Kind == MiningHealthAlertKind.ZeroHashrate,
-    "zero hashrate warning after three minutes");
-Check(health.Evaluate(start.AddMinutes(4), true, true, 0, 70, false).NewAlerts.Count == 0,
+    "zero hashrate warning after five minutes");
+Check(health.Evaluate(start.AddMinutes(6), true, true, 0, 70, false).NewAlerts.Count == 0,
     "zero hashrate warning must not repeat continuously");
-Check(health.Evaluate(start.AddMinutes(4).AddSeconds(1), true, true, 0.5, 70, false).HashrateRecovered,
+Check(health.Evaluate(start.AddMinutes(6).AddSeconds(1), true, true, 0.5, 70, false).HashrateRecovered,
     "hashrate recovery");
 
 health.Reset();
@@ -133,6 +133,18 @@ Check(health.Evaluate(start.AddSeconds(62), true, true, 1, 82, false).Temperatur
     "temperature warning hysteresis");
 Check(health.Evaluate(start.AddSeconds(63), true, true, 1, 80, false).TemperatureRecovered,
     "temperature warning recovery");
+
+health.Reset();
+health.Evaluate(start, true, true, 0, 74, false, 75);
+health.Evaluate(start.AddSeconds(1), true, true, 1, 76, false, 75);
+Check(health.Evaluate(start.AddSeconds(31), true, true, 1, 76, false, 75).TemperatureWarning,
+    "selected temperature warning threshold is used");
+Check(!health.Evaluate(start.AddSeconds(32), true, true, 1, 76, false, 80).TemperatureWarning,
+    "changing the GPU temperature threshold clears its old warning");
+health.Reset();
+health.Evaluate(start, true, true, 0, 70, false);
+Check(health.Evaluate(start.AddMinutes(6), true, true, 0.000001, 70, false).NewAlerts.Count == 0,
+    "a positive hashrate is never treated as zero");
 
 health.Reset();
 health.Evaluate(start, true, true, 0, 70, true);

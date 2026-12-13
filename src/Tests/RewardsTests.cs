@@ -58,8 +58,8 @@ internal static class RewardsTests
             "solo sums wallet outputs once, excludes unrelated transfers and post-session rewards, includes escrow payouts only under Paid");
 
         var pool = await rewards.ReadAsync(RewardSource.Suprnova, address, start, end, [], CancellationToken.None);
-        check(pool.Credited == 4.25m && pool.Paid == 9.10m && pool.Entries.Count == 2 && pool.Entries.Any(entry => entry.Pending),
-            "Suprnova uses round credits and net on-chain payouts, excludes historical credits and unsettled payouts");
+        check(pool.Credited == 0m && pool.Paid == 9.10m && pool.Entries.Count == 2 && pool.Entries.Any(entry => entry.Pending),
+            "Suprnova keeps pending round credits separate from confirmed totals and verifies net on-chain payouts");
         check(RewardService.TransactionLink(paid)?.AbsoluteUri.EndsWith(paid, StringComparison.Ordinal) == true
             && RewardService.TransactionLink("../bogus") is null, "transaction links require a valid ID");
 
@@ -109,6 +109,10 @@ internal static class RewardsTests
         var missing = await malformed.ReadInferenceWalletAsync(address, CancellationToken.None);
         check(!missing.HasData, "missing response fields stay unavailable");
 
+        await CheckPersistentSoloScanAsync(check);
+        await CheckPersistentPoolRewardsAsync(check);
+        await CheckClosedRunReconciliationAsync(check);
+
         object Row(string id, bool isCoinbase) => new { tx_id = id, block_hash = block, is_coinbase = isCoinbase, is_spend = false };
         object Transaction(DateTimeOffset at, bool accepted, bool isCoinbase, params long[] amounts) => new
         {
@@ -118,6 +122,183 @@ internal static class RewardsTests
         };
         object Payment(int id, string type, DateTimeOffset created, decimal amount, string status, string? tx = null) =>
             new { id, type, created, amount = amount.ToString(System.Globalization.CultureInfo.InvariantCulture), status, transactionConfirmationData = tx };
+    }
+
+    private static async Task CheckPersistentSoloScanAsync(Action<bool, string> check)
+    {
+        const string address = "keryx:cached-test";
+        const int initialRows = 1080;
+        var start = DateTimeOffset.UtcNow.AddDays(-2);
+        var end = start.AddMinutes(initialRows + 1);
+        var rowCount = initialRows;
+        var details = 0;
+        var addressReads = new List<long?>();
+        var isOffline = false;
+        string Id(int index) => index.ToString("x64");
+        long At(int index) => start.AddMinutes(index).ToUnixTimeMilliseconds();
+
+        object Response(Uri uri)
+        {
+            if (isOffline) throw new HttpRequestException("Temporary outage");
+            if (uri.AbsolutePath.Contains("/addresses/", StringComparison.Ordinal))
+            {
+                const string cursorKey = "before_daa=";
+                var cursor = uri.Query.Split('&').FirstOrDefault(part => part.StartsWith(cursorKey, StringComparison.Ordinal));
+                var before = cursor is null ? (long?)null : long.Parse(cursor[cursorKey.Length..]);
+                addressReads.Add(before);
+                var rows = Enumerable.Range(1, rowCount).Reverse().Where(index => before is null || index < before).Take(50)
+                    .Select(index => new { tx_id = Id(index), block_hash = Id(index), daa_score = index, is_coinbase = true, is_spend = false })
+                    .ToArray();
+                return new { transactions = rows };
+            }
+            var index = Convert.ToInt32(uri.Segments[^1][^8..], 16);
+            if (uri.AbsolutePath.Contains("/blocks/", StringComparison.Ordinal)) return new { timestamp_ms = At(index) };
+            Interlocked.Increment(ref details);
+            return new
+            {
+                is_accepted = true, is_coinbase = true,
+                block = new { timestamp_ms = At(index) },
+                outputs = new[] { new { address, amount_sompi = 100_000_000L } }
+            };
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"pmn-reward-cache-{Guid.NewGuid():N}");
+        var database = Path.Combine(path, "rewards.sqlite");
+        var progress = new ScanProgress();
+        try
+        {
+            using (var first = new RewardService(new FixtureHandler(Response), database))
+            {
+                var chunk = await first.ReadAsync(RewardSource.Solo, address, start, end, [], CancellationToken.None, progress);
+                check(chunk.SyncState == RewardSyncState.Syncing && chunk.Pages == 4 && chunk.Credited is null,
+                    "an unfinished backfill reports progress and does not display a partial total");
+            }
+
+            addressReads.Clear();
+            using var resumed = new RewardService(new FixtureHandler(Response), database);
+            RewardSnapshot result;
+            do
+            {
+                result = await resumed.ReadAsync(RewardSource.Solo, address, start, end, [], CancellationToken.None, progress);
+            } while (result.SyncState == RewardSyncState.Syncing && result.Pages <= 24);
+
+            check(addressReads.FirstOrDefault().HasValue && result.SyncState == RewardSyncState.Ready
+                && result.Credited == initialRows && result.Paid == initialRows && result.Entries.Count == initialRows,
+                "a fresh app instance resumes the SQLite cursor and credits more than 1000 transactions exactly once");
+
+            rowCount = initialRows + 2;
+            var oldDetails = details;
+            addressReads.Clear();
+            var incremental = await resumed.ReadAsync(RewardSource.Solo, address, start, end.AddMinutes(2), [], CancellationToken.None, progress);
+            check(incremental.Credited == rowCount && incremental.Paid == rowCount && addressReads.Count == 1
+                && details - oldDetails <= 2 && incremental.CheckedAt.HasValue,
+                "incremental refresh reuses existing explorer confirmations and only looks up new transactions");
+
+            isOffline = true;
+            using var offline = new RewardService(new FixtureHandler(Response), database);
+            var cached = await offline.ReadAsync(RewardSource.Solo, address, start, end.AddMinutes(3), [], CancellationToken.None, progress);
+            check(cached.SyncState == RewardSyncState.Stale && cached.Credited == rowCount && cached.Paid == rowCount
+                && cached.CheckedAt?.ToUnixTimeMilliseconds() == incremental.CheckedAt?.ToUnixTimeMilliseconds() && cached.Entries.Count == rowCount,
+                "a failed refresh across restart preserves the last verified totals and timestamp");
+        }
+        finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+    }
+
+    private static async Task CheckPersistentPoolRewardsAsync(Action<bool, string> check)
+    {
+        const string address = "keryx:pool-cache";
+        var start = DateTimeOffset.UtcNow.AddHours(-2);
+        var paidAt = start.AddMinutes(15);
+        var end = start.AddHours(1);
+        var payoutId = new string('a', 64);
+        var creditStatus = "pending";
+        var txReads = 0;
+        var unavailable = false;
+        object Response(Uri uri)
+        {
+            if (unavailable) throw new HttpRequestException("Temporary outage");
+            if (uri.Query.Contains("type=Credit", StringComparison.Ordinal))
+                return new[] { new { id = 1, type = "Credit", created = paidAt, amount = 5m, status = creditStatus } };
+            if (uri.Query.Contains("type=Debit", StringComparison.Ordinal))
+                return new[] { new { id = 2, type = "Debit", created = paidAt.AddDays(-8), amount = 4m,
+                    status = "paid", transactionConfirmationData = payoutId } };
+            Interlocked.Increment(ref txReads);
+            return new
+            {
+                is_accepted = true, is_coinbase = false,
+                block = new { timestamp_ms = paidAt.ToUnixTimeMilliseconds() },
+                outputs = new[] { new { address, amount_sompi = 400_000_000L } }
+            };
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"pmn-pool-cache-{Guid.NewGuid():N}");
+        try
+        {
+            using var service = new RewardService(new FixtureHandler(Response), Path.Combine(path, "rewards.sqlite"));
+            var first = await service.ReadAsync(RewardSource.Suprnova, address, start, end, [], CancellationToken.None);
+            creditStatus = "confirmed";
+            var updated = await service.ReadAsync(RewardSource.Suprnova, address, start, end.AddMinutes(1), [], CancellationToken.None);
+            check(first.Credited == 0m && first.Entries.Any(entry => entry.Pending) && updated.Entries.All(entry => !entry.Pending)
+                && updated.Credited == 5m && updated.Paid == 4m && txReads == 1,
+                "pool confirmation replaces a pending credit and a much earlier debit still matches its verified payout");
+            unavailable = true;
+            var cached = await service.ReadAsync(RewardSource.Suprnova, address, start, end.AddMinutes(2), [], CancellationToken.None);
+            check(cached.SyncState == RewardSyncState.Stale && cached.Credited == 5m && cached.Paid == 4m,
+                "an unavailable pool preserves the last verified credit and payout");
+        }
+        finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+    }
+
+    private static async Task CheckClosedRunReconciliationAsync(Action<bool, string> check)
+    {
+        const string address = "keryx:late-coinbase";
+        var start = DateTimeOffset.UtcNow.AddMinutes(-60);
+        var end = start.AddMinutes(50);
+        var at = start.AddMinutes(1);
+        var tx = new string('a', 64);
+        var block = new string('b', 64);
+        var indexed = false;
+        object Response(Uri uri)
+        {
+            if (uri.AbsolutePath.Contains("/addresses/", StringComparison.Ordinal))
+                return new { transactions = indexed ? new[] { new { tx_id = tx, block_hash = block, daa_score = 10, is_coinbase = true, is_spend = false } } : [] };
+            if (uri.AbsolutePath.Contains("/blocks/", StringComparison.Ordinal))
+                return new { timestamp_ms = at.ToUnixTimeMilliseconds() };
+            return new
+            {
+                is_accepted = true, is_coinbase = true, block = new { timestamp_ms = at.ToUnixTimeMilliseconds() },
+                outputs = new[] { new { address, amount_sompi = 31_000_001L } }
+            };
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"pmn-late-reward-{Guid.NewGuid():N}");
+        var database = Path.Combine(path, "rewards.sqlite");
+        var window = new RewardWindow(Guid.NewGuid(), RewardSource.Solo, address, start, end);
+        try
+        {
+            using (var closing = new RewardService(new FixtureHandler(Response), database))
+            {
+                var closed = await closing.ReadAsync(window.Source, address, start, end, [], CancellationToken.None);
+                check(closed.Credited == 0 && closed.Paid == 0, "an empty closing scan records an observed zero");
+            }
+            indexed = true;
+            using var reopened = new RewardService(new FixtureHandler(Response), database);
+            var revised = await reopened.ReadAsync(window.Source, address, start, end, [], CancellationToken.None,
+                reconcile: true, fullReconcile: true);
+            var stored = await reopened.ReadStoredAsync([window], CancellationToken.None);
+            var persisted = stored[(window.SessionId, window.Start)];
+            check(revised.Credited == 0.31000001m && revised.Paid == 0.31000001m
+                && persisted.Entries.SequenceEqual(revised.Entries) && persisted.Credited == revised.Credited,
+                "a closed session with existing coverage can reconcile a late-indexed coinbase after restart");
+            check(persisted.CoveredThrough >= end.AddMilliseconds(-1) && persisted.SyncState == RewardSyncState.Ready,
+                "the database restores the coverage boundary for the exported session");
+        }
+        finally { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+    }
+
+    private sealed class ScanProgress : IProgress<RewardSyncProgress>
+    {
+        public void Report(RewardSyncProgress value) { }
     }
 
     private sealed class FixtureHandler(Func<Uri, object> response) : HttpMessageHandler

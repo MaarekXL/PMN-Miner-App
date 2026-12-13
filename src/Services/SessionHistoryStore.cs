@@ -21,8 +21,16 @@ internal sealed class SessionHistoryStore(string directory)
         var sessions = await LoadFilesAsync<MiningSession>("*.session.json", (record, path) => record.Gpus is not null
             && record.Payouts is not null && record.EscrowClaims is not null && SamePath(path, SessionPath(record.Id)), warn);
         return sessions.Where(record => !File.Exists(DeletedPath(record.Id)))
-            .Select(record => record.Ended is null ? record with { Ended = record.Updated, Interrupted = true } : record).ToArray();
+            .Select(record => record.Ended is null ? Recover(record) : record).ToArray();
     }
+
+    private static MiningSession Recover(MiningSession session) => session with
+    {
+        Ended = session.Updated,
+        Interrupted = true,
+        Runs = session.MiningRuns.Select(run => run.Ended is null
+            ? run with { Ended = session.Updated, RecheckAt = session.Updated } : run).ToArray()
+    };
 
     internal Task<WalletActivity[]> LoadDeletedWalletActivityAsync(Action<string> warn) =>
         LoadFilesAsync<WalletActivity>("*.deleted.json", (record, path) => record.Payouts is not null
@@ -125,21 +133,39 @@ internal sealed class SessionHistoryStore(string directory)
         await using var writer = new StreamWriter(path, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         string[] columns = ["type", "session_id", "source", "wallet", "started_at", "ended_at", "duration_seconds", "status",
             "average_mh_s", "gpu", "accepted", "rejected", "kwh", "eur_per_kwh", "cost_eur",
-            "credited_krx", "paid_krx", "paid_at", "transaction_id", "eur_per_krx", "estimated_net_eur"];
+            "credited_krx", "paid_krx", "paid_at", "transaction_id", "eur_per_krx", "estimated_net_eur",
+            "reward_kind", "reward_at", "pending_krx", "reward_status", "rewards_covered_through"];
         await Row(columns);
+        var assignedPayments = new HashSet<(string Address, string Id)>();
         foreach (var session in sessions)
         {
             await Row("session", session.Id, session.Source, session.Address, session.Started, session.Ended,
                 session.Duration.TotalSeconds, session.Interrupted ? "interrupted" : session.Ended is null ? "running" : "ended",
                 session.AverageHashrateMh, null, null, null, session.Kwh, session.Rate, session.Cost, session.Credited, session.Paid,
-                null, null, session.KrxPrice, session.EstimatedNet());
+                null, null, session.KrxPrice, session.EstimatedNet(), null, null, null,
+                session.Rewards?.SyncState.ToString() ?? "legacy", session.Rewards?.CoveredThrough);
             foreach (var gpu in session.Gpus)
                 await Row("gpu", session.Id, session.Source, session.Address, null, null, null, null, null,
                     gpu.Name, gpu.Accepted, gpu.Rejected, gpu.Kwh, session.Rate, gpu.Kwh is double kwh ? (decimal)kwh * session.Rate : null);
+            foreach (var entry in session.SessionEntries)
+            {
+                var payout = entry.TransactionId is not null;
+                if (entry.TransactionId is { } tx) assignedPayments.Add((session.Address.ToLowerInvariant(), tx.ToLowerInvariant()));
+                await Row(payout ? "payout" : "credit", session.Id, session.Source, session.Address,
+                    null, null, null, null, null, null, null, null, null, null, null,
+                    payout || entry.Pending ? null : entry.Krx, payout ? entry.Krx : null, payout ? entry.At : null,
+                    entry.TransactionId, null, null, entry.Kind, entry.At, entry.Pending ? entry.Krx : null,
+                    session.Rewards is null ? "legacy" : entry.Pending ? "pending" : "verified");
+            }
         }
         foreach (var payout in WalletPayouts(sessions.Select(session => session.WalletActivity).Concat(deletedWalletActivity)))
+        {
+            if (payout.Entry.TransactionId is { } tx && assignedPayments.Contains((payout.Address.ToLowerInvariant(), tx.ToLowerInvariant())))
+                continue;
             await Row("payout", null, payout.Source, payout.Address, null, null, null, null, null, null, null, null,
-                null, null, null, null, payout.Entry.Krx, payout.Entry.At, payout.Entry.TransactionId);
+                null, null, null, null, payout.Entry.Krx, payout.Entry.At, payout.Entry.TransactionId, null, null,
+                payout.Entry.Kind, payout.Entry.At, null, "wallet");
+        }
 
         Task Row(params object?[] values) => writer.WriteLineAsync(string.Join(",",
             Enumerable.Range(0, columns.Length).Select(index => Csv(index < values.Length ? values[index] : null))));

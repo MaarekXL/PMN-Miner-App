@@ -10,6 +10,8 @@
             <Button x:Name="Export" DockPanel.Dock="Right" Content="{DynamicResource HistoryExport}" Click="Export_Click"/>
             <Button x:Name="DeleteSession" DockPanel.Dock="Right" Content="{DynamicResource HistoryDelete}"
                     Click="DeleteSession_Click" Style="{StaticResource Danger}" Margin="0,0,8,0" IsEnabled="False"/>
+            <Button x:Name="Compare" DockPanel.Dock="Right" Content="{DynamicResource HistoryCompare}" Click="Compare_Click"
+                    Margin="0,0,8,0" IsEnabled="False"/>
             <TextBlock Text="{DynamicResource SessionHistory}" Style="{StaticResource PanelTitle}" VerticalAlignment="Center"/>
         </DockPanel>
         <Grid Grid.Row="1">
@@ -143,10 +145,10 @@
                                             <DataTemplate>
                                                 <Grid Margin="0,3">
                                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="106"/><ColumnDefinition Width="96"/></Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding When}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding When}" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                                     <TextBlock Grid.Column="1" Text="{Binding Amount}" Foreground="{StaticResource Cyan}" VerticalAlignment="Center"/>
                                                     <Button Grid.Column="2" Content="{DynamicResource RewardSeeTransaction}" Tag="{Binding Transaction}"
-                                                            Click="OpenTransaction_Click" MinHeight="24" Padding="7,3" HorizontalAlignment="Right"/>
+                                                            Click="OpenTransaction_Click" IsEnabled="{Binding CanOpenTransaction}" MinHeight="24" Padding="7,3" HorizontalAlignment="Right"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

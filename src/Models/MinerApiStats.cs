@@ -10,7 +10,7 @@ public sealed class MinerApiStats
     [JsonPropertyName("synced")] public bool Synced { get; set; }
     [JsonPropertyName("opoi_challenge_active")] public bool OpoiChallengeActive { get; set; }
     [JsonPropertyName("service_status")] public string? ServiceStatus { get; set; }
-    [JsonPropertyName("total_hashrate_hs")] public double TotalHashrateHs { get; set; }
+    [JsonPropertyName("total_hashrate_hs")] public double? TotalHashrateHs { get; set; }
     [JsonPropertyName("accepted_blocks")] public long AcceptedBlocks { get; set; }
     [JsonPropertyName("rejected_blocks")] public long RejectedBlocks { get; set; }
     [JsonPropertyName("claimed_outputs")] public long ClaimedOutputs { get; set; }

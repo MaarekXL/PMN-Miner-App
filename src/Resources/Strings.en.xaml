@@ -109,12 +109,11 @@
  <sys:String x:Key="LogPowerApplied" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU {0}: power limit set to {1:0.#} W.</sys:String>
  <sys:String x:Key="LogPowerRestored" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU {0}: power limit restored to {1:0.#} W.</sys:String>
  <sys:String x:Key="TrayAlertTitle" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">KERYX ALERT</sys:String>
- <sys:String x:Key="TrayZeroHashrate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The miner is running but hashrate has remained at 0 H/s for 3 minutes. No automatic restart was performed.</sys:String>
- <sys:String x:Key="TrayHighTemperature" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">High GPU temperature: {0:0} °C. Mining continues; no automatic shutdown.</sys:String>
- <sys:String x:Key="LogZeroHashrateWarning" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: hashrate has remained at 0 H/s for 3 minutes. Action recommended; no automatic restart.</sys:String>
+ <sys:String x:Key="TrayZeroHashrate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Hashrate has stayed at 0 H/s for five minutes.</sys:String>
+ <sys:String x:Key="LogZeroHashrateWarning" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: hashrate has stayed at 0 H/s for five minutes.</sys:String>
  <sys:String x:Key="LogTemperatureWarning" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: high GPU temperature ({0:0} °C). No automatic shutdown.</sys:String>
  <sys:String x:Key="LogHashrateRecovered" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: hashrate has returned to a normal value.</sys:String>
- <sys:String x:Key="LogTemperatureRecovered" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: GPU temperature has returned below 80 °C.</sys:String>
+ <sys:String x:Key="LogTemperatureRecovered" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: GPU temperature returned below the warning range.</sys:String>
  <sys:String x:Key="ExitTitle" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Exit PMN Miner App</sys:String>
  <sys:String x:Key="ExitConfirmation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">The miner or node is active. Stop them cleanly and exit?</sys:String>
  <sys:String x:Key="HashrateHistory" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Hashrate history</sys:String>
@@ -138,8 +137,7 @@
  <sys:String x:Key="RewardsFinished" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Session ended</sys:String>
  <sys:String x:Key="RewardsLive" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Live</sys:String>
  <sys:String x:Key="RewardsUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Data unavailable</sys:String>
- <sys:String x:Key="RewardsSoloStats" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Accepted blocks {0}  ·  Pending escrow {1}  ·  Claimed {2}</sys:String>
- <sys:String x:Key="RewardBlock" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Block reward</sys:String>
+ <sys:String x:Key="RewardBlock" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Coinbase received by wallet</sys:String>
  <sys:String x:Key="RewardEscrow" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Escrow payout</sys:String>
  <sys:String x:Key="RewardPoolPending" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pending round credit</sys:String>
  <sys:String x:Key="RewardPoolCredit" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Confirmed round credit</sys:String>
@@ -162,11 +160,11 @@
  <sys:String x:Key="HistoryGpuBlocks" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPUs · Blocks accepted / rejected</sys:String>
  <sys:String x:Key="HistoryGpuShares" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPUs · Shares accepted / rejected</sys:String>
  <sys:String x:Key="HistoryEnergyNote" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Energy covers GPU power between valid readings. Gaps in telemetry are skipped.</sys:String>
- <sys:String x:Key="HistoryRefresh" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Refresh payments</sys:String>
- <sys:String x:Key="HistoryWalletPayouts" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Wallet payments</sys:String>
- <sys:String x:Key="HistoryPayoutNote" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Payments for this wallet are listed by on-chain date, including those received after mining stopped.</sys:String>
- <sys:String x:Key="HistoryNoPayouts" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No payments recorded for this wallet.</sys:String>
- <sys:String x:Key="HistoryPayoutsUpdated" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Payment history updated.</sys:String>
+ <sys:String x:Key="HistoryRefresh" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Verify rewards</sys:String>
+ <sys:String x:Key="HistoryWalletPayouts" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Session reward transactions</sys:String>
+ <sys:String x:Key="HistoryPayoutNote" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Transactions from the mining intervals in this session. Wallet payments outside these intervals are kept separately in the CSV.</sys:String>
+ <sys:String x:Key="HistoryNoPayouts" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">No reward transactions for this session yet.</sys:String>
+ <sys:String x:Key="HistoryPayoutsUpdated" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Session rewards verified.</sys:String>
  <sys:String x:Key="HistoryRunning" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Running</sys:String>
  <sys:String x:Key="HistoryEnded" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Ended</sys:String>
  <sys:String x:Key="HistoryInterrupted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Interrupted</sys:String>
@@ -208,4 +206,23 @@
  <sys:String x:Key="InferenceLoading" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Reading explorer data…</sys:String>
  <sys:String x:Key="InferencePartial" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Some data could not be refreshed.</sys:String>
  <sys:String x:Key="InferenceUnavailable" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Explorer data unavailable.</sys:String>
+ <sys:String x:Key="RewardsCached" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Cached</sys:String>
+ <sys:String x:Key="RewardsSyncPages" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Syncing · {0} pages</sys:String>
+ <sys:String x:Key="RewardsCheckedAt" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Verified {0}</sys:String>
+ <sys:String x:Key="RewardsSoloBreakdown" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Blocks {0}  ·  Wallet escrow {1}  ·  Claims confirmed on-chain {2}</sys:String>
+ <sys:String x:Key="RewardsPoolBreakdown" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Pending credits {0}  ·  Confirmed credits {1}  ·  Paid {2}</sys:String>
+ <sys:String x:Key="HistoryCompare" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Compare sessions</sys:String>
+ <sys:String x:Key="HistoryCompareWith" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Compare with</sys:String>
+ <sys:String x:Key="HistoryPerHour" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Credited KRX per hour</sys:String>
+ <sys:String x:Key="HistoryPerKwh" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Credited KRX per kWh</sys:String>
+ <sys:String x:Key="GpuTemperatureThreshold" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU warning temperature</sys:String>
+ <sys:String x:Key="GpuTemperatureAboveThreshold" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">A selected GPU reached the warning temperature.</sys:String>
+ <sys:String x:Key="StartNewSessionQuestion" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Would you like to create a new mining session?</sys:String>
+ <sys:String x:Key="StartNoCompatibleSession" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">A new session is required for this wallet, mining mode and GPU selection.</sys:String>
+ <sys:String x:Key="StartResumeSessionChoice" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Choose No to resume the session started on {0} with its saved rates. Time between mining runs is excluded.</sys:String>
+ <sys:String x:Key="RewardsReconciling" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Reconciling</sys:String>
+ <sys:String x:Key="RewardsAwaitingChain" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Awaiting on-chain credit</sys:String>
+ <sys:String x:Key="RewardsCoveredThrough" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Covered through {0}</sys:String>
+ <sys:String x:Key="HistoryLegacyRewards" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Previously recorded rewards. Refresh to verify this session.</sys:String>
+ <sys:String x:Key="RewardsTimingShort" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Verified {0} · Through {1}</sys:String>
 </ResourceDictionary>

@@ -1,6 +1,11 @@
 gRPC for .NET (Grpc.Net.Client, Grpc.Net.Common, Grpc.Core.Api)
 ===============================================================
 
+SQLitePCLRaw (core, bundle, provider and native distribution)
+Copyright 2014-2024 SourceGear, LLC
+
+The SQLite database engine is in the public domain.
+
 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -239,8 +244,8 @@ of the input file used when generating it.  This code is not
 standalone and requires a support library to be linked with it.  This
 support library is itself covered by the above license.
 
-Microsoft.Extensions.DependencyInjection.Abstractions and Microsoft.Extensions.Logging.Abstractions
-===================================================================================================
+Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.Logging.Abstractions and Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core
+==========================================================================================================================
 
 The MIT License (MIT)
 

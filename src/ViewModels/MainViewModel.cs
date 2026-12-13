@@ -38,7 +38,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private MinerBackend _activeMinerBackend = MinerBackend.Reference;
     private UserSettings _settings = new();
     private bool _logPaused, _logPausedForError, _shutdownStarted, _minerStopRequested, _nodeStopRequested, _nodeReachable, _shutdownManagedKubo;
-    private bool _zeroHashrateWarning, _temperatureWarning;
+    private bool _zeroHashrateWarning, _temperatureWarning, _hasObservedHashrate;
     private int _newLogCount;
     private string _language = "fr", _wallet = "", _nodeAddress = "127.0.0.1", _poolAddress = "", _suprnovaMinerPath = "", _suprnovaWorker = "rig01", _suprnovaPoolAddress = "stratum+tcp://krx.suprnova.cc:4404", _status = "", _statusKey = "StatusInitializing", _statusForeground = "#8CF8FB", _statusDot = "#22E5EA";
     private DateTime _lastMonitoringError = DateTime.MinValue;
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (_statusKey is "StatusAuthorizationRequired" or "StatusIpfsError" or "StatusStartFailed"
                 or "StatusNodeUnavailable" or "StatusNvidiaUnavailable" or "StatusNoGpu")
                 return TrayIconState.Error;
-            if (_zeroHashrateWarning || _temperatureWarning
+            if (_zeroHashrateWarning
                 || _statusKey is "StatusDetecting" or "StatusMiningStarting" or "StatusStartingNode"
                     or "StatusStopping" or "StatusNodeSyncRequired" or "StatusNodeSynchronizing" or "StatusNodeFinalizing")
                 return TrayIconState.Warning;
@@ -176,6 +176,20 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         get => _selectedPowerGpu;
         set { if (Set(ref _selectedPowerGpu, value)) { Raise(nameof(PowerLimit)); Raise(nameof(PowerMinimum)); Raise(nameof(PowerMaximum)); RefreshCommands(); } }
     }
+    public int GpuTemperatureThreshold
+    {
+        get => _settings.GpuTemperatureThreshold;
+        set
+        {
+            var threshold = Math.Clamp(value, MiningHealthMonitor.MinimumTemperatureC, MiningHealthMonitor.MaximumTemperatureC);
+            if (threshold == _settings.GpuTemperatureThreshold) return;
+            _settings.GpuTemperatureThreshold = threshold;
+            Raise();
+        }
+    }
+
+    public bool GpuTemperatureWarning => _temperatureWarning;
+
     public double PowerLimit
     {
         get => SelectedPowerGpu?.PowerLimit ?? 0;
@@ -237,6 +251,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async Task InitializeAsync()
     {
         _settings = await _settingsService.LoadAsync(_lifetime.Token);
+        GpuTemperatureThreshold = _settings.GpuTemperatureThreshold;
+        Raise(nameof(GpuTemperatureThreshold));
         LogMode = Enum.TryParse<ActivityLogMode>(_settings.LogMode, ignoreCase: true, out var mode) && Enum.IsDefined(mode)
             ? mode : ActivityLogMode.Pruned;
         _settings.Gpus ??= new Dictionary<string, GpuPreference>(StringComparer.OrdinalIgnoreCase);
@@ -408,6 +424,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         return IsValidWorker(normalized) ? normalized : "rig01";
     }
 
+    internal Func<MiningSession?, bool?>? ChooseNewSession { get; set; }
+
     private async Task StartAsync()
     {
         try
@@ -426,6 +444,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 AddApplicationLog(T("LogInvalidSuprnovaWorker"), LogSeverity.Warning);
                 return;
             }
+            var sessionAddress = Wallet.Trim();
+            var requestedConnection = IsPoolMode ? MinerConnection.Pool(ActivePoolAddress.Trim())
+                : MinerConnection.Solo(NodeAddress.Trim(), NodePort);
+            var rewardSource = RewardService.SelectSource(requestedConnection);
+            var connectionKey = rewardSource == RewardSource.Unavailable
+                && TryParsePoolEndpoint(ActivePoolAddress, out var host, out var port)
+                ? $"{host.ToLowerInvariant()}:{port}" : rewardSource.ToString();
+            var candidate = LatestCompatibleSession(rewardSource, sessionAddress, connectionKey, selected);
+            var create = ChooseNewSession is null ? true : ChooseNewSession(candidate);
+            if (create is null || create == false && candidate is null) return;
+            var resume = create == false ? candidate : null;
+
             MinerConnection connection;
             if (IsPoolMode)
             {
@@ -475,6 +505,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             requestedConfig.StatsPort = FindAvailableStatsPort(originalStatsPort);
             if (requestedConfig.StatsPort != originalStatsPort)
                 AddApplicationLog(string.Format(T("LogStatsPortChanged"), originalStatsPort, requestedConfig.StatsPort), LogSeverity.Warning);
+            _hasObservedHashrate = false;
             _fallbackStats = new(); Accepted = Rejected = 0; Hashrate = "0.00 MH/s";
             _hashrateHistory.Clear();
             HashrateSamples = [];
@@ -495,12 +526,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _activeMinerConfig = requestedConfig;
             _activeMinerBackend = requestedBackend;
             _minerStartedAtUtc = DateTime.UtcNow;
-            var sessionAddress = Wallet.Trim();
             await _miner.StartAsync(requestedConfig, requestedBackend, sessionAddress, connection, launch,
                 IsSuprnovaMiner ? SuprnovaMinerPath : null,
                 IsSuprnovaMiner ? SuprnovaWorker.Trim() : null,
                 _lifetime.Token);
-            StartRewardSession(connection, sessionAddress);
+            StartRewardSession(connection, sessionAddress, resume, connectionKey);
             SetStatus("StatusMiningStarting");
             AddApplicationLog(T(IsSuprnovaMiner ? "LogSuprnovaMinerStarted" : IsPoolMode ? "LogPoolMinerStarted" : "LogMinerStarted"));
         }
@@ -716,6 +746,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         ObserveRewardStats(api);
         QueueRewardRefresh();
+        QueueReconciliation();
         if (metrics is not null)
             foreach (var gpu in Gpus)
                 if (metrics.TryGetValue(gpu.Index, out var value)) gpu.ApplyNvidiaMetrics(value);
@@ -735,7 +766,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (IsPoolMode && api.Shares is { } shares && _minerGpuIndexMap.Count == 1)
                 FindMinerGpu(0)?.ApplyShareCounters(shares.Accepted, shares.Rejected);
 
-            var suprnovaPreparing = _activeMinerBackend == MinerBackend.Suprnova
+            var suprnovaPreparing = !_hasObservedHashrate && _activeMinerBackend == MinerBackend.Suprnova
                 && hashMh <= 0.0001
                 && DateTime.UtcNow - _minerStartedAtUtc < TimeSpan.FromMinutes(30);
             if (_miner.IsRunning && (IsPoolMode || api.Synced) && !suprnovaPreparing)
@@ -773,15 +804,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Utilization = selectedMetrics.Length > 0 ? $"{selectedMetrics.Average(x => x.UtilizationPercent):0} %" : "— %";
         Memory = selectedMetrics.Length > 0 ? $"{selectedMetrics.Sum(x => x.MemoryUsedMiB)} / {selectedMetrics.Sum(x => x.MemoryTotalMiB)} MiB" : "—";
         Efficiency = totalPower > 0 ? $"{hashMh / totalPower:0.000} MH/W" : "— MH/W";
-        var suprnovaStartupGrace = _activeMinerBackend == MinerBackend.Suprnova
+        _hasObservedHashrate |= hashMh > 0;
+        var suprnovaStartupGrace = !_hasObservedHashrate && _activeMinerBackend == MinerBackend.Suprnova
             && _miner.IsRunning
             && hashMh <= 0.0001
             && DateTime.UtcNow - _minerStartedAtUtc < TimeSpan.FromMinutes(30);
         var miningExpected = _activeMinerBackend == MinerBackend.Suprnova
             ? _miner.IsRunning && !suprnovaStartupGrace
             : _statusKey == "StatusMining";
-        ApplyMiningHealth(_miningHealth.Evaluate(DateTime.UtcNow, _miner.IsRunning,
-            miningExpected, hashMh, maximumTemperature, api is { OpoiChallengeActive: true } or { InferencePausedAll: true }));
+        var now = DateTime.UtcNow;
+        var observedHashrate = api?.TotalHashrateHs is >= 0
+            || _fallbackStats.HashrateSampleAt is DateTime sampled && now - sampled <= TimeSpan.FromMinutes(2);
+        ApplyMiningHealth(_miningHealth.Evaluate(now, _miner.IsRunning, miningExpected && observedHashrate, hashMh,
+            maximumTemperature, api is { OpoiChallengeActive: true } or { InferencePausedAll: true }, GpuTemperatureThreshold));
         if (_miner.IsRunning && double.IsFinite(hashMh) && hashMh >= 0)
         {
             if (_hashrateHistory.Count == HashrateHistoryCapacity) _hashrateHistory.Dequeue();
@@ -796,7 +831,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             || _temperatureWarning != health.TemperatureWarning;
         _zeroHashrateWarning = health.ZeroHashrateWarning;
         _temperatureWarning = health.TemperatureWarning;
-        if (stateChanged) Raise(nameof(TrayState));
+        if (stateChanged)
+        {
+            Raise(nameof(TrayState));
+            Raise(nameof(GpuTemperatureWarning));
+        }
 
         foreach (var alert in health.NewAlerts)
         {
@@ -804,7 +843,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ? T("LogZeroHashrateWarning")
                 : string.Format(T("LogTemperatureWarning"), alert.Value ?? 0);
             AddApplicationLog(message, LogSeverity.Warning);
-            MiningHealthAlertRaised?.Invoke(alert);
+            if (alert.Kind == MiningHealthAlertKind.ZeroHashrate) MiningHealthAlertRaised?.Invoke(alert);
         }
         if (health.HashrateRecovered) AddApplicationLog(T("LogHashrateRecovered"));
         if (health.TemperatureRecovered) AddApplicationLog(T("LogTemperatureRecovered"));
@@ -817,6 +856,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _zeroHashrateWarning = false;
         _temperatureWarning = false;
         Raise(nameof(TrayState));
+        Raise(nameof(GpuTemperatureWarning));
     }
 
     private static string FormatUptime(long seconds)
@@ -1094,16 +1134,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             catch (TimeoutException) { }
             catch (OperationCanceledException) { }
         }
-        var session = _rewardSession;
-        var needsFinalRewards = session is not null && (session.Ended is null || session.Refreshing);
         try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, CancellationToken.None); } catch { }
         FinishRewardSession(interrupted: _miner.IsRunning);
-        var finalRewards = needsFinalRewards && session is not null ? SaveClosingRewardsAsync(session) : Task.CompletedTask;
         try { await ShutdownManagedKuboAsync(); } catch { }
         try { await RestoreAllPowerLimitsAsync(false); } catch { }
         try { await _node.StopAsync(CancellationToken.None); } catch { }
         try { await SaveSettingsAsync(); } catch { }
-        await finalRewards;
+        if (_reconciliationTask is not null) await _reconciliationTask;
         await _historyWrite;
         await _miner.DisposeAsync(); await _node.DisposeAsync(); _nodeSyncService.Dispose(); _statsApi.Dispose(); _rewardService.Dispose(); _lifetime.Dispose();
     }

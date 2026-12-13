@@ -60,6 +60,10 @@ internal static class SessionHistoryTests
             && (valued with { Credited = 0m, KrxPrice = 0 }).EstimatedNet() == -0.2001m,
             "net estimates use credited rewards and recorded electricity costs, with unknown inputs kept blank");
 
+        check(valued.KrxPerKwh == 3m && (valued with { Started = valued.Ended!.Value.AddHours(-1) }).KrxPerHour == 3m
+            && (valued with { Gpus = [] }).KrxPerKwh is null && (valued with { Started = valued.Ended!.Value }).KrxPerHour is null
+            && (valued with { Credited = null }).KrxPerHour is null, "comparison ratios use credited rewards and leave missing denominators blank");
+
         var directory = Path.Combine(Path.GetTempPath(), $"pmn-history-{Guid.NewGuid():N}");
         try
         {
@@ -100,8 +104,26 @@ internal static class SessionHistoryTests
             var lines = await File.ReadAllLinesAsync(csv);
             check(lines.Length == 7 && lines.Count(line => line.StartsWith("\"payout\"")) == 1 && lines[^1].Contains(paidAt.ToString("O")),
                 "CSV exports each duplicate wallet payout once with its on-chain timestamp");
-            check(lines[1].EndsWith("\"0.1234567\",\"0.1702701\"") && lines[3].EndsWith("\"0.0000001\",\"\""),
+            check(lines[1].Contains("\"0.1234567\",\"0.1702701\",") && lines[3].Contains("\"0.0000001\",\"\","),
                 "CSV exports the reference price and estimated result and leaves an unknown result empty");
+            var runOne = new MiningRun(start, start.AddHours(1), []);
+            var runTwo = new MiningRun(start.AddHours(18), start.AddHours(19), []);
+            var receipt = payout with { At = start.AddHours(18).AddMinutes(1) };
+            var pausedReceipt = payout with { At = start.AddHours(3), TransactionId = new string('b', 64) };
+            var resumed = (valued with { Runs = [runOne, runTwo], Ended = runTwo.Ended, Updated = runTwo.Ended!.Value,
+                Payouts = [pausedReceipt] }).WithVerifiedRewards(new(3m, receipt.Krx, [receipt],
+                    CheckedAt: runTwo.Ended, CoveredThrough: runTwo.Ended));
+            check(resumed.Duration == TimeSpan.FromHours(2) && resumed.Rate == valued.Rate && resumed.KrxPrice == valued.KrxPrice
+                && resumed.SessionEntries.SequenceEqual([receipt]) && resumed.ArchivedWalletPayouts!.SequenceEqual([pausedReceipt]),
+                "resuming excludes idle time, retains rates and keeps off-session receipts out of the verified projection");
+            await SessionHistoryStore.ExportCsvAsync(csv, [resumed], []);
+            var projected = (await File.ReadAllLinesAsync(csv)).Where(row => row.StartsWith("\"payout\"", StringComparison.Ordinal)).ToArray();
+            check(projected.Length == 2 && projected.Any(row => row.Contains(resumed.Id.ToString()) && row.Contains(receipt.TransactionId!))
+                && projected.Any(row => !row.Contains(resumed.Id.ToString()) && row.Contains(pausedReceipt.TransactionId!)),
+                "CSV links the same verified payout to the session and preserves unmatched wallet receipts separately");
+            check((valued with { Gpus = [gpus[0] with { Kwh = 1d }, gpus[1]] }).KrxPerKwh is null,
+                "incomplete GPU energy cannot inflate the comparison ratio");
+
             var savedPath = Path.Combine(directory, $"{completed.Id:N}.session.json");
             var original = await File.ReadAllTextAsync(savedPath);
             await store.DeleteAsync(completed.WalletActivity, warnings.Add);

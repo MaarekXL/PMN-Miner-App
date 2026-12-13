@@ -44,7 +44,7 @@ public sealed partial class MinerLogParser
             return current;
 
         var converted = value * UnitFactor(match.Groups["unit"].Value);
-        return double.IsFinite(converted) && converted >= 0 ? current with { HashrateMh = converted } : current;
+        return double.IsFinite(converted) && converted >= 0 ? current with { HashrateMh = converted, HashrateSampleAt = DateTime.UtcNow } : current;
     }
 
     private static MinerStats ParsePoolCounters(string line, MinerStats current)
@@ -104,4 +104,4 @@ public sealed partial class MinerLogParser
     private static partial Regex SoloRejected();
 }
 
-public sealed record MinerStats(double HashrateMh = 0, long Accepted = 0, long Rejected = 0);
+public sealed record MinerStats(double HashrateMh = 0, long Accepted = 0, long Rejected = 0, DateTime? HashrateSampleAt = null);

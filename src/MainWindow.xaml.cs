@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowsAppearance.UseDarkCaption(this);
         DataContext = _vm;
+        _vm.ChooseNewSession = ChooseNewSession;
         Loaded += Window_Loaded;
         StateChanged += Window_StateChanged;
         Closed += Window_Closed;
@@ -41,6 +42,18 @@ public partial class MainWindow : Window
         _tray.StopRequested += Tray_StopRequested;
         _tray.ExitRequested += Tray_ExitRequested;
         UpdateTray();
+    }
+
+    private bool? ChooseNewSession(MiningSession? session)
+    {
+        var title = MainViewModel.HistoryText("SessionHistory");
+        var question = MainViewModel.HistoryText("StartNewSessionQuestion");
+        var detail = session is null ? MainViewModel.HistoryText("StartNoCompatibleSession")
+            : string.Format(_vm.RewardsCulture, MainViewModel.HistoryText("StartResumeSessionChoice"),
+                session.Started.ToLocalTime().ToString("g", _vm.RewardsCulture));
+        var answer = MessageBox.Show(this, $"{question}\n\n{detail}", title, MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question, MessageBoxResult.Yes);
+        return answer is MessageBoxResult.Cancel ? null : answer == MessageBoxResult.Yes;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -161,7 +174,9 @@ public partial class MainWindow : Window
 
     private void Tray_StartRequested()
     {
-        if (_vm.StartCommand.CanExecute(null)) _vm.StartCommand.Execute(null);
+        if (!_vm.StartCommand.CanExecute(null)) return;
+        RestoreFromTray();
+        _vm.StartCommand.Execute(null);
     }
 
     private void Tray_StopRequested()
@@ -189,9 +204,7 @@ public partial class MainWindow : Window
     private void MiningHealthAlert_Raised(MiningHealthAlert alert)
     {
         var title = Application.Current.TryFindResource("TrayAlertTitle") as string ?? "PMN Miner App";
-        var key = alert.Kind == MiningHealthAlertKind.ZeroHashrate ? "TrayZeroHashrate" : "TrayHighTemperature";
-        var template = Application.Current.TryFindResource(key) as string ?? key;
-        var message = alert.Value is double value ? string.Format(template, value) : template;
+        var message = Application.Current.TryFindResource("TrayZeroHashrate") as string ?? "Hashrate at 0 H/s for five minutes.";
         _tray.ShowWarning(title, message);
     }
 

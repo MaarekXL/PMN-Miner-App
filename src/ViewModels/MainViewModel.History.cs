@@ -13,6 +13,8 @@ public sealed partial class MainViewModel
     private Guid? _deletingSessionId;
     private Task _historyWrite = Task.CompletedTask;
     private SessionMeasurement? _sessionMeasurement;
+    private MiningSession? _resumeBaseline;
+    private readonly Dictionary<Guid, IOException> _historyFailures = [];
     private DateTimeOffset _nextHistorySave;
 
     internal event Action? HistoryChanged;
@@ -35,6 +37,9 @@ public sealed partial class MainViewModel
 
     internal string FormatEnergy(double? kwh) => kwh is double value ? $"{value.ToString("0.000", RewardsCulture)} kWh" : "—";
     internal string FormatCost(decimal? cost) => cost is decimal value ? $"{value.ToString("0.00", RewardsCulture)} €" : "—";
+    internal string FormatSessionNet(decimal? net) =>
+        net is decimal amount ? $"{amount.ToString("+0.00#####;−0.00#####;0.00", RewardsCulture)} €" : "—";
+
     internal static string HistoryText(string key) => T(key);
 
     private async Task LoadHistoryAsync()
@@ -44,6 +49,7 @@ public sealed partial class MainViewModel
             foreach (var session in await _historyStore.LoadAsync(HistoryWarning)) _history[session.Id] = session;
             _deletedWalletActivity.AddRange(await _historyStore.LoadDeletedWalletActivityAsync(HistoryWarning));
             DefaultValuationRates = await _historyStore.LoadValuationRatesAsync();
+            await LoadStoredRewardsAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -52,15 +58,31 @@ public sealed partial class MainViewModel
         HistoryChanged?.Invoke();
     }
 
-    private void StartHistorySession(RewardSession session)
+    private void StartHistorySession(RewardSession session, MiningSession? resume, string connectionKey)
     {
         var gpus = Gpus.Where(gpu => _minerGpuIndexMap.ContainsValue(gpu.Index))
             .Select(gpu => new SessionGpu(gpu.Index, gpu.DisplayName)).ToArray();
         _sessionMeasurement = new(gpus);
+        _resumeBaseline = resume;
         _nextHistorySave = session.Started.AddSeconds(20);
-        UpdateHistory(new(session.Id, session.Source, session.Address, session.Started, session.Started, null, false,
-            null, DefaultValuationRates.Electricity, null, null, gpus, [], [], DefaultValuationRates.KrxPrice), save: true);
+        var run = new MiningRun(session.Started, null, []);
+        var current = resume is null
+            ? new MiningSession(session.Id, session.Source, session.Address, session.Started, session.Started, null, false,
+                null, DefaultValuationRates.Electricity, null, null, gpus, [], [], DefaultValuationRates.KrxPrice,
+                Runs: [run], ConnectionKey: connectionKey)
+            : resume with { Updated = session.Started, Ended = null, Interrupted = false, ConnectionKey = connectionKey,
+                Runs = [.. resume.MiningRuns.Select(part => part.Ended.HasValue && !_runRewards.ContainsKey((resume.Id, part.Started))
+                    ? part with { RecheckAt = session.Started } : part), run] };
+        UpdateHistory(current, save: true);
     }
+
+    private MiningSession? LatestCompatibleSession(RewardSource source, string address, string connectionKey, GpuDeviceViewModel[] gpus) =>
+        _history.Values.Where(session => session.Ended.HasValue && _deletingSessionId != session.Id && session.Source == source
+                && address.Equals(session.Address, StringComparison.OrdinalIgnoreCase)
+                && (session.ConnectionKey is null ? source != RewardSource.Unavailable : session.ConnectionKey == connectionKey)
+                && session.Gpus.Length == gpus.Length
+                && gpus.All(gpu => session.Gpus.Any(saved => saved.Index == gpu.Index && saved.Name == gpu.DisplayName)))
+            .OrderByDescending(session => session.Ended).FirstOrDefault();
 
     private void ObserveHistorySample(DateTimeOffset at, IReadOnlyDictionary<int, GpuMetrics>? metrics, double? hashMh)
     {
@@ -74,58 +96,83 @@ public sealed partial class MainViewModel
         UpdateHistory(CaptureHistory(session, rewardSession, at), save: checkpoint);
     }
 
-    private MiningSession CaptureHistory(MiningSession session, RewardSession rewards, DateTimeOffset at) => session with
+    private MiningSession CaptureHistory(MiningSession session, RewardSession rewards, DateTimeOffset at)
     {
-        Updated = at,
-        Ended = rewards.Ended,
-        AverageHashrateMh = _sessionMeasurement?.AverageHashrateMh,
-        EscrowClaims = rewards.EscrowClaims.ToArray(),
-        Gpus = session.Gpus.Select(gpu =>
+        var priorSeconds = _resumeBaseline?.HashrateSeconds ?? (_resumeBaseline?.AverageHashrateMh is not null
+            ? _resumeBaseline.Duration.TotalSeconds : 0);
+        var newSeconds = _sessionMeasurement?.HashrateSeconds ?? 0;
+        var hashSeconds = priorSeconds + newSeconds;
+        var runs = session.MiningRuns;
+        var run = runs[^1] with { Ended = rewards.Ended, EscrowClaims = rewards.EscrowClaims.ToArray(),
+            RecheckAt = rewards.Ended ?? runs[^1].RecheckAt };
+        return session with
         {
-            var current = Gpus.FirstOrDefault(device => device.Index == gpu.Index);
-            return gpu with
+            Updated = at,
+            Ended = rewards.Ended,
+            Runs = [.. runs[..^1], run],
+            AverageHashrateMh = hashSeconds > 0
+                ? ((priorSeconds * (_resumeBaseline?.AverageHashrateMh ?? 0)) +
+                    (newSeconds * (_sessionMeasurement?.AverageHashrateMh ?? 0))) / hashSeconds : null,
+            HashrateSeconds = hashSeconds,
+            EscrowClaims = runs.Take(runs.Length - 1).SelectMany(part => part.EscrowClaims).Concat(run.EscrowClaims)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            EnergyIncomplete = (_resumeBaseline is not null && !_resumeBaseline.HasCompleteGpuEnergy)
+                || session.Gpus.Any(gpu => _sessionMeasurement?.Kwh(gpu.Index) is null),
+            Gpus = session.Gpus.Select(gpu =>
             {
-                Kwh = _sessionMeasurement?.Kwh(gpu.Index),
-                Accepted = current?.AcceptedCount ?? gpu.Accepted,
-                Rejected = current?.RejectedCount ?? gpu.Rejected
-            };
-        }).ToArray()
-    };
+                var old = _resumeBaseline?.Gpus.FirstOrDefault(device => device.Index == gpu.Index);
+                var current = Gpus.FirstOrDefault(device => device.Index == gpu.Index);
+                double? energy = _sessionMeasurement?.Kwh(gpu.Index);
+                return gpu with
+                {
+                    Kwh = energy is null ? old?.Kwh : energy + (old?.Kwh ?? 0),
+                    Accepted = SumCounters(old?.Accepted, current?.AcceptedCount),
+                    Rejected = SumCounters(old?.Rejected, current?.RejectedCount)
+                };
+            }).ToArray()
+        };
+    }
+
+    private static long? SumCounters(long? prior, long? current) => current is null ? prior : prior.GetValueOrDefault() + current;
 
     private void FinishHistorySession(RewardSession rewards, DateTimeOffset ended, bool interrupted)
     {
         if (!_history.TryGetValue(rewards.Id, out var session)) return;
         UpdateHistory(CaptureHistory(session, rewards, ended) with { Interrupted = interrupted }, save: true);
         _sessionMeasurement = null;
+        _resumeBaseline = null;
     }
 
     private void SaveHistoryClaim(RewardSession rewards)
     {
-        if (_history.TryGetValue(rewards.Id, out var session))
-            UpdateHistory(session with { EscrowClaims = rewards.EscrowClaims.ToArray() }, save: true);
-    }
-
-    private void SaveHistoryRewards(RewardSession rewards, RewardSnapshot snapshot)
-    {
-        if (_history.TryGetValue(rewards.Id, out var session)) UpdateHistory(session.WithRewards(snapshot), save: true);
+        if (!_history.TryGetValue(rewards.Id, out var session)) return;
+        var runs = session.MiningRuns;
+        var claims = rewards.EscrowClaims.ToArray();
+        var run = runs[^1] with { EscrowClaims = claims, RecheckAt = rewards.Ended ?? runs[^1].RecheckAt };
+        UpdateHistory(session with
+        {
+            Runs = [.. runs[..^1], run],
+            EscrowClaims = session.EscrowClaims.Concat(claims).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+        }, save: true);
     }
 
     internal async Task<bool> RefreshHistoryPayoutsAsync(MiningSession record)
     {
-        if (!_history.ContainsKey(record.Id)) return false;
-        var walletActivity = WalletHistory(record).ToArray();
-        var start = walletActivity.Min(activity => activity.Started);
-        var claims = walletActivity.SelectMany(activity => activity.EscrowClaims).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var payouts = await _rewardService.ReadWalletPayoutsAsync(record.Source, record.Address, start,
-            DateTimeOffset.UtcNow, claims, _lifetime.Token);
-        if (payouts is null || !_history.TryGetValue(record.Id, out var latest)) return false;
-        UpdateHistory(latest with { Payouts = latest.MergePayouts(payouts) }, save: true);
-        return true;
+        if (!_history.TryGetValue(record.Id, out var latest)) return false;
+        var ready = true;
+        foreach (var run in latest.MiningRuns)
+        {
+            if (run.Ended is { })
+                ready &= await ReconcileRunAsync(latest, run, manual: true, _lifetime.Token);
+            else if (_rewardSession?.Id == latest.Id)
+            {
+                _rewardSession.NextRefresh = DateTimeOffset.MinValue;
+                QueueRewardRefresh();
+                ready = false;
+            }
+        }
+        return ready;
     }
-
-    internal IEnumerable<WalletActivity> WalletHistory(MiningSession record) =>
-        _history.Values.Select(session => session.WalletActivity).Concat(_deletedWalletActivity).Where(activity =>
-            activity.Source == record.Source && string.Equals(activity.Address, record.Address, StringComparison.OrdinalIgnoreCase));
 
     internal Task ExportHistoryAsync(string path) => SessionHistoryStore.ExportCsvAsync(path, History, _deletedWalletActivity.ToArray());
 
@@ -140,6 +187,8 @@ public sealed partial class MainViewModel
             var activity = _history[id].WalletActivity;
             await _historyStore.DeleteAsync(activity, HistoryWarning);
             _history.Remove(id);
+            foreach (var run in session.MiningRuns) _runRewards.Remove((id, run.Started));
+            _historyFailures.Remove(id);
             _deletedWalletActivity.Add(activity);
             Raise(nameof(SessionEnergyText));
             HistoryChanged?.Invoke();
@@ -166,6 +215,7 @@ public sealed partial class MainViewModel
         {
             UpdateHistory(active with { Rate = rates.Electricity, KrxPrice = rates.KrxPrice }, save: true);
             await _historyWrite;
+            if (_historyFailures.TryGetValue(active.Id, out var error)) throw error;
         }
         return true;
     }
@@ -191,8 +241,16 @@ public sealed partial class MainViewModel
             foreach (var id in ids)
             {
                 if (_deletingSessionId == id || !_history.TryGetValue(id, out var session)) continue;
-                try { await _historyStore.SaveAsync(session); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { HistoryWarning(ex.Message); }
+                try
+                {
+                    await _historyStore.SaveAsync(session);
+                    _historyFailures.Remove(id);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _historyFailures[id] = new IOException(ex.Message, ex);
+                    HistoryWarning(ex.Message);
+                }
             }
         }
     }

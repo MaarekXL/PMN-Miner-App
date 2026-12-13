@@ -58,14 +58,23 @@ public partial class HistoryWindow : Window
 
     private void RefreshDetail(MiningSession? session)
     {
+        Compare.IsEnabled = session is not null && _model.History.Length >= 2;
         DeleteSession.IsEnabled = !_deleting && session?.Ended is not null;
         Empty.Visibility = session is null ? Visibility.Visible : Visibility.Collapsed;
         Detail.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
         if (session is null) return;
 
         RefreshPayouts.IsEnabled = !_refreshing && session.Source != RewardSource.Unavailable;
-        var payouts = SessionHistoryStore.WalletPayouts(_model.WalletHistory(session));
+        var payouts = session.SessionEntries;
         var payoutStatus = _statusId == session.Id ? _refreshStatus : null;
+        payoutStatus ??= session.Rewards?.SyncState switch
+        {
+            RewardSyncState.Stale => T("RewardsCached"),
+            RewardSyncState.Reconciling => T("RewardsReconciling"),
+            RewardSyncState.Syncing => T("RewardsReading"),
+            null when payouts.Length > 0 => T("HistoryLegacyRewards"),
+            _ => null
+        };
         var net = session.EstimatedNet();
         Detail.DataContext = new
         {
@@ -75,7 +84,7 @@ public partial class HistoryWindow : Window
             Hashrate = session.AverageHashrateMh is double mh ? $"{mh.ToString("0.00", _model.RewardsCulture)} MH/s" : "—",
             Energy = _model.FormatEnergy(session.Kwh),
             Cost = _model.FormatCost(session.Cost),
-            EstimatedNet = net is decimal amount ? $"{amount.ToString("+0.00#####;−0.00#####;0.00", _model.RewardsCulture)} €" : "—",
+            EstimatedNet = _model.FormatSessionNet(net),
             NetBrush = FindResource(net switch { > 0 => "Cyan", < 0 => "RedText", _ => "Ink" }),
             Tariff = session.Rate is decimal rate ? $"{rate.ToString(_model.RewardsCulture)} €/kWh" : "—",
             ReferencePrice = session.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "—",
@@ -91,14 +100,15 @@ public partial class HistoryWindow : Window
             PayoutStatus = payoutStatus ?? (payouts.Length == 0 ? T("HistoryNoPayouts") : ""),
             Payouts = payouts.Select(payout => new
             {
-                When = When(payout.Entry.At),
-                Amount = _model.FormatKrx(payout.Entry.Krx),
-                Transaction = RewardService.TransactionLink(payout.Entry.TransactionId)
+                When = $"{When(payout.At)} · {_model.RewardDescription(payout)}",
+                Amount = _model.FormatKrx(payout.Krx),
+                Transaction = RewardService.TransactionLink(payout.TransactionId),
+                CanOpenTransaction = RewardService.TransactionLink(payout.TransactionId) is not null
             }).ToArray()
         };
     }
 
-    private static string Source(RewardSource source) =>
+    internal static string Source(RewardSource source) =>
         source switch { RewardSource.Solo => "Solo", RewardSource.Suprnova => "Suprnova", _ => T("HistoryOtherPool") };
 
     private static string Status(MiningSession session) =>
@@ -142,6 +152,13 @@ public partial class HistoryWindow : Window
             Feedback.Text = ex.Message;
         }
         finally { SaveRates.IsEnabled = true; }
+    }
+
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        var history = _model.History;
+        if (history.Length < 2 || history.FirstOrDefault(session => session.Id == SelectedId) is not { } selected) return;
+        new SessionComparisonWindow(_model, selected, history) { Owner = this }.ShowDialog();
     }
 
     private async void DeleteSession_Click(object sender, RoutedEventArgs e)
@@ -200,7 +217,7 @@ public partial class HistoryWindow : Window
         try
         {
             var refreshed = await _model.RefreshHistoryPayoutsAsync(selected);
-            _refreshStatus = T(refreshed ? "HistoryPayoutsUpdated" : "RewardsUnavailable");
+            _refreshStatus = T(refreshed ? "HistoryPayoutsUpdated" : "RewardsReconciling");
         }
         catch (OperationCanceledException) { _refreshStatus = null; }
         finally { _refreshing = false; RefreshView(); }

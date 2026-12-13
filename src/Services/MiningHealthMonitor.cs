@@ -4,25 +4,29 @@ namespace PmnMinerApp.Services;
 
 public sealed class MiningHealthMonitor
 {
-    public static readonly TimeSpan ZeroHashrateDelay = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan ZeroHashrateDelay = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan TemperatureDelay = TimeSpan.FromSeconds(30);
-    public const double TemperatureWarningC = 85;
-    public const double TemperatureRecoveryC = 80;
+    public const int TemperatureWarningC = 85;
+    public const int MinimumTemperatureC = 50;
+    public const int MaximumTemperatureC = 95;
+    private const int TemperatureHysteresisC = 5;
 
     private DateTime? _zeroHashrateSince;
     private DateTime? _highTemperatureSince;
     private bool _zeroHashrateWarning;
     private bool _temperatureWarning;
+    private int _temperatureThreshold = TemperatureWarningC;
 
     public MiningHealthSnapshot Evaluate(DateTime utcNow, bool minerRunning, bool miningExpected,
-        double hashrateMh, double? maximumTemperatureC, bool inferenceActive)
+        double hashrateMh, double? maximumTemperatureC, bool inferenceActive,
+        int temperatureThreshold = TemperatureWarningC)
     {
         var alerts = new List<MiningHealthAlert>(2);
         var hashrateRecovered = false;
         var temperatureRecovered = false;
 
         var shouldHash = minerRunning && miningExpected && !inferenceActive;
-        if (shouldHash && hashrateMh <= 0.0001)
+        if (shouldHash && hashrateMh == 0)
         {
             _zeroHashrateSince ??= utcNow;
             if (!_zeroHashrateWarning && utcNow - _zeroHashrateSince >= ZeroHashrateDelay)
@@ -38,7 +42,13 @@ public sealed class MiningHealthMonitor
             _zeroHashrateSince = null;
         }
 
-        if (minerRunning && maximumTemperatureC is >= TemperatureWarningC)
+        if (_temperatureThreshold != temperatureThreshold)
+        {
+            _temperatureThreshold = temperatureThreshold;
+            _highTemperatureSince = null;
+            _temperatureWarning = false;
+        }
+        if (minerRunning && maximumTemperatureC >= _temperatureThreshold)
         {
             _highTemperatureSince ??= utcNow;
             if (!_temperatureWarning && utcNow - _highTemperatureSince >= TemperatureDelay)
@@ -51,7 +61,7 @@ public sealed class MiningHealthMonitor
         {
             _highTemperatureSince = null;
         }
-        else if (!minerRunning || maximumTemperatureC is null or <= TemperatureRecoveryC)
+        else if (!minerRunning || (maximumTemperatureC is null || maximumTemperatureC <= _temperatureThreshold - TemperatureHysteresisC))
         {
             temperatureRecovered = _temperatureWarning;
             _temperatureWarning = false;

@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
 using PmnMinerApp.Models;
 
 namespace PmnMinerApp.Services;
@@ -14,14 +15,19 @@ internal sealed class RewardService : IDisposable
     private const string Pool = "https://krx.suprnova.cc/api/pools/krx/";
     private const int ExplorerPageSize = 50;
     private const int PoolLedgerLimit = 2000;
+    private static readonly TimeSpan SoloOverlap = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan PoolOverlap = TimeSpan.FromHours(24);
     private readonly HttpClient _http;
+    private readonly SemaphoreSlim _rewardSync = new(1, 1);
+    private readonly string? _cachePath;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         NumberHandling = JsonNumberHandling.AllowReadingFromString
     };
 
-    internal RewardService(HttpMessageHandler? handler = null)
+    internal RewardService(HttpMessageHandler? handler = null, string? cachePath = null)
     {
+        _cachePath = cachePath;
         _http = handler is null ? new() : new(handler);
         _http.Timeout = TimeSpan.FromSeconds(8);
     }
@@ -63,66 +69,211 @@ internal sealed class RewardService : IDisposable
         return new(counts, status);
     }
 
-    internal async Task<RewardSnapshot> ReadAsync(RewardSource source, string address,
-        DateTimeOffset start, DateTimeOffset end, IReadOnlyCollection<string> claims, CancellationToken ct)
+    internal Task<RewardSnapshot> ReadAsync(RewardSource source, string address,
+        DateTimeOffset start, DateTimeOffset end, IReadOnlyCollection<string> claims, CancellationToken ct,
+        IProgress<RewardSyncProgress>? progress = null, bool reconcile = false, bool fullReconcile = false) =>
+        Task.Run(() => ReadCachedAsync(source, address, start, end, claims, ct, progress, reconcile, fullReconcile), ct);
+
+    internal Task<Dictionary<(Guid, DateTimeOffset), RewardSnapshot>> ReadStoredAsync(
+        RewardWindow[] windows, CancellationToken ct) => Task.Run(() =>
     {
-        if (source == RewardSource.Unavailable) return new(null, null, []);
-        if (source == RewardSource.Solo)
+        var result = new Dictionary<(Guid, DateTimeOffset), RewardSnapshot>();
+        try
         {
-            var credits = ReadOrUnavailableAsync(() => ReadSoloBlocksAsync(address, start, end, ct), ct);
-            var escrow = ReadOrUnavailableAsync(() => ReadPayoutsAsync(claims, RewardKind.Escrow, address, start, end, ct), ct);
-            await Task.WhenAll(credits, escrow).ConfigureAwait(false);
-            return new(Sum(credits.Result),
-                credits.Result is not null && escrow.Result is not null ? Sum(credits.Result) + Sum(escrow.Result) : null,
-                Merge(credits.Result, escrow.Result));
-        }
-
-        var poolCredits = ReadOrUnavailableAsync(() => ReadPoolCreditsAsync(address, start, end, ct), ct);
-        var poolPayouts = ReadOrUnavailableAsync(() => ReadPoolPayoutsAsync(address, start, end, ct), ct);
-        await Task.WhenAll(poolCredits, poolPayouts).ConfigureAwait(false);
-        return new(Sum(poolCredits.Result), Sum(poolPayouts.Result), Merge(poolCredits.Result, poolPayouts.Result));
-    }
-
-    internal async Task<IReadOnlyList<RewardEntry>?> ReadWalletPayoutsAsync(RewardSource source, string address,
-        DateTimeOffset start, DateTimeOffset end, IReadOnlyCollection<string> claims, CancellationToken ct)
-    {
-        if (source == RewardSource.Suprnova)
-            return await ReadOrUnavailableAsync(() => ReadPoolPayoutsAsync(address, start, end, ct), ct).ConfigureAwait(false);
-        if (source != RewardSource.Solo) return null;
-
-        var blocks = ReadOrUnavailableAsync(() => ReadSoloBlocksAsync(address, start, end, ct), ct);
-        var escrow = ReadOrUnavailableAsync(() => ReadPayoutsAsync(claims, RewardKind.Escrow, address, start, end, ct), ct);
-        await Task.WhenAll(blocks, escrow).ConfigureAwait(false);
-        return blocks.Result is not null && escrow.Result is not null ? Merge(blocks.Result, escrow.Result) : null;
-    }
-
-    private async Task<List<RewardEntry>> ReadSoloBlocksAsync(string address, DateTimeOffset start,
-        DateTimeOffset end, CancellationToken ct)
-    {
-        var entries = new List<RewardEntry>();
-        var inspected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var encoded = Uri.EscapeDataString(address);
-        // The address history is ordered by DAA, so keep a small overlap for block timestamps near the boundary.
-        var oldestNeeded = start.AddMinutes(-5);
-        var blockTimes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        for (var offset = 0; offset < 1000; offset += ExplorerPageSize)
-        {
-            var history = await GetAsync<AddressHistory>(
-                $"{Explorer}addresses/{encoded}?limit={ExplorerPageSize}&offset={offset}", ct).ConfigureAwait(false);
-            var rows = history.Transactions ?? throw new InvalidDataException("Explorer returned no transaction list.");
-            foreach (var row in rows.Where(row => row.IsCoinbase && !row.IsSpend && IsTransactionId(row.Id) && inspected.Add(row.Id!)))
+            using var cache = new RewardCache(_cachePath);
+            foreach (var window in windows)
             {
-                var blockTime = await GetBlockTimeAsync(row.BlockHash, blockTimes, ct).ConfigureAwait(false);
-                if (blockTime < start || blockTime > end) continue;
-                var entry = await ReadExplorerCreditAsync(row.Id!, RewardKind.Block, address, start, end, ct).ConfigureAwait(false);
-                if (entry is not null) entries.Add(entry);
+                ct.ThrowIfCancellationRequested();
+                var scope = StreamScope(window.Source, window.Address, window.Start);
+                var credits = cache.Read(scope + ":credit");
+                var paid = cache.Read(scope + ":paid");
+                if (credits is not null || paid is not null)
+                {
+                    var cutoff = window.End.AddMilliseconds(-1);
+                    var state = credits?.Through >= cutoff && paid?.Through >= cutoff
+                        ? RewardSyncState.Ready : RewardSyncState.Stale;
+                    result[(window.SessionId, window.Start)] = Snapshot(window.Source, credits, paid, window.Start, window.End, state);
+                }
             }
-            if (rows.Count < ExplorerPageSize
-                || await GetBlockTimeAsync(rows[^1].BlockHash, blockTimes, ct).ConfigureAwait(false) < oldestNeeded)
-                return entries;
         }
-        throw new InvalidDataException("The explorer history exceeded the session scan limit.");
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or JsonException) { }
+        return result;
+    }, ct);
+
+    private async Task<RewardSnapshot> ReadCachedAsync(RewardSource source, string address, DateTimeOffset start,
+        DateTimeOffset end, IReadOnlyCollection<string> claims, CancellationToken ct, IProgress<RewardSyncProgress>? progress, bool reconcile, bool fullReconcile)
+    {
+        if (source == RewardSource.Unavailable) return new(null, null, [], SyncState: RewardSyncState.Stale);
+        await _rewardSync.WaitAsync(ct).ConfigureAwait(false);
+        RewardSnapshot? cached = null;
+        try
+        {
+            using var cache = new RewardCache(_cachePath);
+            var scope = StreamScope(source, address, start);
+            var creditKey = scope + ":credit";
+            var paidKey = scope + ":paid";
+            var credits = cache.Read(creditKey);
+            var paid = cache.Read(paidKey);
+            cached = Snapshot(source, credits, paid, start, end, RewardSyncState.Stale);
+            progress?.Report(new(0, cached));
+
+            if (source == RewardSource.Solo)
+            {
+                var chunk = await ReadOrUnavailableAsync(
+                    () => SyncSoloAsync(cache, creditKey, credits, address, start, end, progress, ct, reconcile, fullReconcile), ct).ConfigureAwait(false);
+                if (chunk is null) return cached;
+                if (chunk.Result is null) return cached with { SyncState = RewardSyncState.Syncing, Pages = chunk.Pages };
+
+                credits = chunk.Result;
+                var escrow = await ReadOrUnavailableAsync(
+                    () => ReadPayoutsAsync(claims, RewardKind.Escrow, address, start, end, ct, cache), ct).ConfigureAwait(false);
+                if (escrow is not null)
+                {
+                    paid = new(end, DateTimeOffset.UtcNow, escrow.ToArray());
+                    cache.Save(paidKey, paid);
+                }
+                var state = escrow is null ? RewardSyncState.Stale : credits.Through < end.AddMilliseconds(-1)
+                    ? RewardSyncState.Syncing : RewardSyncState.Ready;
+                return Snapshot(source, credits, paid, start, end, state);
+            }
+
+            var creditFrom = fullReconcile ? start : PoolFrom(credits, start, end);
+            var newCredits = await ReadOrUnavailableAsync(
+                () => ReadPoolCreditsAsync(address, creditFrom, end, ct), ct).ConfigureAwait(false);
+            if (newCredits is not null) credits = SavePool(cache, creditKey, credits, newCredits, creditFrom, end);
+
+            var paidFrom = fullReconcile ? start : PoolFrom(paid, start, end);
+            var newPayouts = await ReadOrUnavailableAsync(
+                () => ReadPoolPayoutsAsync(address, paidFrom, end, ct, cache), ct).ConfigureAwait(false);
+            if (newPayouts is not null) paid = SavePool(cache, paidKey, paid, newPayouts, paidFrom, end);
+
+            return Snapshot(source, credits, paid, start, end, newCredits is null || newPayouts is null ? RewardSyncState.Stale : RewardSyncState.Ready);
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            return cached ?? new(null, null, [], SyncState: RewardSyncState.Stale);
+        }
+        finally { _rewardSync.Release(); }
     }
+
+    private async Task<SoloSyncResult> SyncSoloAsync(RewardCache cache, string key, CachedRewards? previous,
+        string address, DateTimeOffset start, DateTimeOffset end, IProgress<RewardSyncProgress>? progress, CancellationToken ct, bool reconcile, bool fullReconcile)
+    {
+        if (!reconcile && previous is not null && previous.Through >= end.AddMilliseconds(-1)) return new(previous, 0);
+        var frontier = previous is null || previous.Through > end ? end : previous.Through;
+        var scanFrom = previous is null || fullReconcile ? start : Max(start, frontier - SoloOverlap);
+        var checkpoint = cache.ReadScan(key);
+        if (fullReconcile && checkpoint is { } current && current.From > start)
+        {
+            cache.ResetScan(key);
+            checkpoint = null;
+        }
+        var scan = checkpoint ?? new(scanFrom, end, null, 0);
+        progress?.Report(new(scan.Pages));
+        var oldestNeeded = scan.From.AddMinutes(-5);
+        var encoded = Uri.EscapeDataString(address);
+        var blockTimes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var pageBudget = progress is null ? int.MaxValue : 4;
+
+        for (var batch = 0; batch < pageBudget; batch++)
+        {
+            var url = $"{Explorer}addresses/{encoded}?limit={ExplorerPageSize}";
+            if (scan.BeforeDaa is long cursor) url += $"&before_daa={cursor}";
+            var history = await GetAsync<AddressHistory>(url, ct).ConfigureAwait(false);
+            var rows = history.Transactions ?? throw new InvalidDataException("Explorer returned no transaction list.");
+            var lastBlockAt = rows.Count == 0 ? (DateTimeOffset?)null
+                : await GetBlockTimeAsync(rows[^1].BlockHash, blockTimes, ct).ConfigureAwait(false);
+            var complete = rows.Count < ExplorerPageSize || lastBlockAt < oldestNeeded;
+            var entries = new List<RewardEntry>();
+            var candidates = (lastBlockAt > scan.Through.AddMinutes(5) ? [] : rows)
+                .Where(row => row.IsCoinbase && !row.IsSpend && IsTransactionId(row.Id))
+                .DistinctBy(row => row.Id!, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var group in candidates.Chunk(4))
+            {
+                var checkedAt = DateTimeOffset.UtcNow;
+                var requests = group.Select(row =>
+                {
+                    var key = PayoutKey(RewardKind.Block, address, row.Id!);
+                    return (Id: row.Id!, Key: key, Cached: cache.ReadPayout(key, checkedAt));
+                }).ToArray();
+                var credits = await Task.WhenAll(requests.Select(request => request.Cached is { } known
+                    ? Task.FromResult<RewardEntry?>(known)
+                    : ReadExplorerCreditAsync(request.Id, RewardKind.Block, address, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, ct)))
+                    .ConfigureAwait(false);
+                for (var index = 0; index < credits.Length; index++)
+                {
+                    if (credits[index] is not { } entry) continue;
+                    if (requests[index].Cached is null) cache.SavePayout(requests[index].Key, entry, checkedAt);
+                    if (entry.At >= scan.From && entry.At <= scan.Through) entries.Add(entry);
+                }
+            }
+
+            var before = scan.BeforeDaa;
+            if (!complete)
+            {
+                if (rows[^1].DaaScore is not (>= 0 and < long.MaxValue) || rows[^1].DaaScore is not long boundary)
+                    throw new InvalidDataException("Explorer cursor is missing or invalid.");
+                // Repeat the boundary DAA so rows sharing the last score are included. IDs are deduplicated in SQLite.
+                before = boundary + 1;
+                if (scan.BeforeDaa is long prior && before >= prior)
+                    throw new InvalidDataException("Explorer cursor did not advance.");
+            }
+            scan = scan with { BeforeDaa = before, Pages = scan.Pages + 1 };
+            cache.Checkpoint(key, scan, entries);
+            progress?.Report(new(scan.Pages));
+            if (complete) return new(cache.Complete(key, scan, previous), scan.Pages);
+        }
+
+        return new(null, scan.Pages);
+    }
+
+    private static CachedRewards SavePool(RewardCache cache, string key, CachedRewards? previous,
+        IEnumerable<RewardEntry> refreshed, DateTimeOffset from, DateTimeOffset through)
+    {
+        var entries = refreshed.Concat(previous?.Entries.Where(entry => entry.At < from || entry.At > through) ?? [])
+            .DistinctBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase).ToArray();
+        var result = new CachedRewards(previous is null ? through : Max(through, previous.Through), DateTimeOffset.UtcNow, entries);
+        cache.Save(key, result);
+        return result;
+    }
+
+    private static DateTimeOffset PoolFrom(CachedRewards? cached, DateTimeOffset start, DateTimeOffset end)
+    {
+        if (cached is null) return start;
+        var from = (cached.Through < end ? cached.Through : end) - PoolOverlap;
+        foreach (var pending in cached.Entries.Where(entry => entry.Pending && entry.At < from))
+            from = pending.At;
+        return Max(start, from);
+    }
+
+    private static DateTimeOffset Max(DateTimeOffset first, DateTimeOffset second) => first >= second ? first : second;
+
+    private static string StreamScope(RewardSource source, string address, DateTimeOffset start) =>
+        $"{source}:{address.ToLowerInvariant()}:{start.UtcTicks}";
+
+    private static string PayoutKey(RewardKind kind, string address, string id) =>
+        $"{kind}:{address.ToLowerInvariant()}:{id.ToLowerInvariant()}";
+
+    private static RewardSnapshot Snapshot(RewardSource source, CachedRewards? credited, CachedRewards? paid,
+        DateTimeOffset start, DateTimeOffset end, RewardSyncState state)
+    {
+        var credits = credited?.Entries.Where(entry => entry.At >= start && entry.At <= end).ToArray();
+        var payments = paid?.Entries.Where(entry => entry.At >= start && entry.At <= end).ToArray();
+        decimal? creditTotal = credits?.Where(entry => !entry.Pending).Sum(entry => entry.Krx);
+        decimal? paidTotal = payments?.Sum(entry => entry.Krx);
+        if (source == RewardSource.Solo) paidTotal += creditTotal;
+        var checkedAt = credited is not null && paid is not null
+            ? (credited.CheckedAt < paid.CheckedAt ? credited.CheckedAt : paid.CheckedAt)
+            : credited?.CheckedAt ?? paid?.CheckedAt;
+        var covered = credited is not null && paid is not null
+            ? (credited.Through < paid.Through ? credited.Through : paid.Through)
+            : (DateTimeOffset?)null;
+        return new(creditTotal, paidTotal, (credits ?? []).Concat(payments ?? [])
+            .OrderByDescending(entry => entry.At).ToArray(), checkedAt, state, CoveredThrough: covered);
+    }
+
+    private sealed record SoloSyncResult(CachedRewards? Result, int Pages);
 
     private async Task<DateTimeOffset> GetBlockTimeAsync(string? hash, Dictionary<string, long> blockTimes, CancellationToken ct)
     {
@@ -149,24 +300,23 @@ internal sealed class RewardService : IDisposable
     }
 
     private async Task<List<RewardEntry>> ReadPoolPayoutsAsync(string address, DateTimeOffset start,
-        DateTimeOffset end, CancellationToken ct)
+        DateTimeOffset end, CancellationToken ct, RewardCache cache)
     {
         // The pool records a gross debit. Its transaction can reach the chain after the debit timestamp.
-        var ledger = await ReadPoolLedgerAsync(address, "Debit", start.AddHours(-2), ct).ConfigureAwait(false);
-        var transactions = ledger.Where(row => row.Created >= start.AddHours(-2) && row.Created <= end
-                && row.Status == "paid" && IsTransactionId(row.TransactionId))
+        var ledger = await ReadPoolLedgerAsync(address, "Debit", start, ct, allAvailable: true).ConfigureAwait(false);
+        var transactions = ledger.Where(row => row.Status == "paid" && IsTransactionId(row.TransactionId))
             .Select(row => row.TransactionId!);
-        return await ReadPayoutsAsync(transactions, RewardKind.PoolPayout, address, start, end, ct).ConfigureAwait(false);
+        return await ReadPayoutsAsync(transactions, RewardKind.PoolPayout, address, start, end, ct, cache).ConfigureAwait(false);
     }
 
     private async Task<List<PoolPayment>> ReadPoolLedgerAsync(string address, string type, DateTimeOffset start,
-        CancellationToken ct)
+        CancellationToken ct, bool allAvailable = false)
     {
-        var sinceDays = Math.Max(1, (int)Math.Ceiling((DateTimeOffset.UtcNow - start).TotalDays) + 1);
+        var sinceDays = Math.Max(1, (int)Math.Ceiling((DateTimeOffset.UtcNow - start + TimeSpan.FromMinutes(5)).TotalDays));
         var encoded = Uri.EscapeDataString(address);
-        var ledger = await GetAsync<List<PoolPayment>>(
-            $"{Pool}miners/{encoded}/payments?type={type}&limit={PoolLedgerLimit}&sinceDays={sinceDays}", ct)
-            .ConfigureAwait(false);
+        var url = $"{Pool}miners/{encoded}/payments?type={type}&limit={PoolLedgerLimit}";
+        if (!allAvailable) url += $"&sinceDays={sinceDays}";
+        var ledger = await GetAsync<List<PoolPayment>>(url, ct).ConfigureAwait(false);
         if (ledger.Any(row => row.Id is null || row.Created is null || row.Amount is null || row.Type != type)
             || (ledger.Count >= PoolLedgerLimit && ledger.All(row => row.Created >= start)))
             throw new InvalidDataException("Suprnova returned incomplete session data.");
@@ -174,19 +324,29 @@ internal sealed class RewardService : IDisposable
     }
 
     private async Task<List<RewardEntry>> ReadPayoutsAsync(IEnumerable<string> ids, RewardKind kind, string address,
-        DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+        DateTimeOffset start, DateTimeOffset end, CancellationToken ct, RewardCache cache)
     {
         var entries = new List<RewardEntry>();
+        var newLookups = 0;
         foreach (var id in ids.Where(IsTransactionId).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
-                var entry = await ReadExplorerCreditAsync(id, kind, address, start, end, ct).ConfigureAwait(false);
-                if (entry is not null) entries.Add(entry);
+                var now = DateTimeOffset.UtcNow;
+                var key = PayoutKey(kind, address, id);
+                var entry = cache.ReadPayout(key, now);
+                if (entry is null)
+                {
+                    if (kind == RewardKind.PoolPayout && ++newLookups > 32)
+                        throw new InvalidDataException("Suprnova payment verification will continue on the next refresh.");
+                    entry = await ReadExplorerCreditAsync(id, kind, address, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, ct).ConfigureAwait(false);
+                    if (entry is not null) cache.SavePayout(key, entry, now);
+                }
+                if (entry is not null && entry.At >= start && entry.At <= end) entries.Add(entry);
             }
             catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound && kind == RewardKind.Escrow)
             {
-                // A just-submitted escrow claim may still be waiting for indexing.
+                throw new InvalidDataException("A submitted escrow claim is waiting for explorer indexing.", ex);
             }
         }
         return entries;
@@ -196,6 +356,10 @@ internal sealed class RewardService : IDisposable
         DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
         var tx = await GetAsync<ExplorerTransaction>($"{Explorer}transactions/{id}", ct).ConfigureAwait(false);
+        if (tx.IsAccepted is null || tx.IsCoinbase is null)
+            throw new InvalidDataException("Explorer transaction verification fields are missing.");
+        if (kind == RewardKind.Escrow && tx.IsAccepted != true)
+            throw new InvalidDataException("A submitted escrow claim is waiting for on-chain acceptance.");
         if (tx.IsAccepted != true || tx.IsCoinbase != (kind == RewardKind.Block)) return null;
         var milliseconds = tx.Block?.TimestampMs ?? throw new InvalidDataException("Explorer transaction timestamp missing.");
         var at = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
@@ -223,9 +387,6 @@ internal sealed class RewardService : IDisposable
         }
     }
 
-    private static decimal? Sum(List<RewardEntry>? entries) => entries?.Sum(entry => entry.Krx);
-    private static RewardEntry[] Merge(List<RewardEntry>? first, List<RewardEntry>? second) =>
-        (first ?? []).Concat(second ?? []).OrderByDescending(entry => entry.At).ToArray();
     private static bool IsTransactionId(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
     public void Dispose() => _http.Dispose();
@@ -241,7 +402,8 @@ internal sealed class RewardService : IDisposable
         [property: JsonPropertyName("tx_id")] string? Id,
         [property: JsonPropertyName("block_hash")] string? BlockHash,
         [property: JsonPropertyName("is_coinbase")] bool IsCoinbase,
-        [property: JsonPropertyName("is_spend")] bool IsSpend);
+        [property: JsonPropertyName("is_spend")] bool IsSpend,
+        [property: JsonPropertyName("daa_score")] long? DaaScore);
     private sealed record ExplorerTransaction(
         [property: JsonPropertyName("is_accepted")] bool? IsAccepted,
         [property: JsonPropertyName("is_coinbase")] bool? IsCoinbase,
