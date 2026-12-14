@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using PmnMinerApp.Infrastructure;
 using PmnMinerApp.Models;
-using PmnMinerApp.Services;
 using PmnMinerApp.ViewModels;
 
 namespace PmnMinerApp;
@@ -12,6 +11,7 @@ namespace PmnMinerApp;
 public partial class HistoryWindow : Window
 {
     private readonly MainViewModel _model;
+    private readonly HistoryPresentation _presentation;
     private bool _refreshing;
     private bool _deleting;
     private string? _refreshStatus;
@@ -21,6 +21,7 @@ public partial class HistoryWindow : Window
     internal HistoryWindow(MainViewModel model)
     {
         _model = model;
+        _presentation = new(model);
         InitializeComponent();
         DisplayValuationRates();
         _model.HistoryChanged += RefreshView;
@@ -29,18 +30,16 @@ public partial class HistoryWindow : Window
     }
 
     private static string T(string key) => MainViewModel.HistoryText(key);
-    private string When(DateTimeOffset at) => at.ToLocalTime().ToString("g", _model.RewardsCulture);
-    private Guid? SelectedId => (Sessions.SelectedItem as SessionRow)?.Id;
+    private Guid? SelectedId => (Sessions.SelectedItem as HistoryPresentation.SessionRow)?.Id;
 
     private void RefreshView()
     {
         if (_model.ActiveHistorySession?.Id != _valuationSessionId) DisplayValuationRates();
         var selected = SelectedId;
         var history = _model.History;
-        var rows = history.Select(session => new SessionRow(session.Id, When(session.Started),
-            $"{Source(session.Source)}  ·  {Status(session)}")).ToArray();
+        var rows = _presentation.Rows(history);
 
-        if (Sessions.ItemsSource is not SessionRow[] previous || !previous.SequenceEqual(rows))
+        if (Sessions.ItemsSource is not HistoryPresentation.SessionRow[] previous || !previous.SequenceEqual(rows))
         {
             Sessions.ItemsSource = rows;
             Sessions.SelectedItem = rows.FirstOrDefault(row => row.Id == selected) ?? rows.FirstOrDefault();
@@ -64,86 +63,32 @@ public partial class HistoryWindow : Window
         if (session is null) return;
 
         RefreshPayouts.IsEnabled = !_refreshing && session.Source != RewardSource.Unavailable;
-        var payouts = session.SessionEntries;
-        var payoutStatus = _statusId == session.Id ? _refreshStatus : null;
-        payoutStatus ??= session.Rewards?.SyncState switch
-        {
-            RewardSyncState.Stale => T("RewardsCached"),
-            RewardSyncState.Partial => T("RewardsPartial"),
-            RewardSyncState.Reconciling => T("RewardsReconciling"),
-            RewardSyncState.Syncing => T("RewardsReading"),
-            null when payouts.Length > 0 => T("HistoryLegacyRewards"),
-            _ => null
-        };
-        var net = session.EstimatedNet();
-        Detail.DataContext = new
-        {
-            Heading = $"{Source(session.Source)}  ·  {When(session.Started)}",
-            Wallet = session.Address,
-            Duration = $"{(long)session.Duration.TotalHours:00}:{session.Duration.Minutes:00}:{session.Duration.Seconds:00}",
-            Hashrate = session.AverageHashrateMh is double mh ? $"{mh.ToString("0.00", _model.RewardsCulture)} MH/s" : "—",
-            Energy = _model.FormatEnergy(session.Kwh),
-            Cost = _model.FormatCost(session.Cost),
-            EstimatedNet = _model.FormatSessionNet(net),
-            NetBrush = this.FindResource(net switch { > 0 => "Cyan", < 0 => "RedText", _ => "Ink" }),
-            Tariff = session.Rate is decimal rate ? $"{rate.ToString(_model.RewardsCulture)} €/kWh" : "—",
-            ReferencePrice = session.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "—",
-            Credited = _model.FormatKrx(session.Credited),
-            Paid = _model.FormatKrx(session.Paid),
-            GpuHeading = T(session.Source == RewardSource.Solo ? "HistoryGpuBlocks" : "HistoryGpuShares"),
-            Gpus = session.Gpus.Select(gpu => new
-            {
-                gpu.Name,
-                Counters = $"{gpu.Accepted?.ToString(_model.RewardsCulture) ?? "—"} / {gpu.Rejected?.ToString(_model.RewardsCulture) ?? "—"}",
-                Energy = _model.FormatEnergy(gpu.Kwh)
-            }).ToArray(),
-            PayoutStatus = payoutStatus ?? (payouts.Length == 0 ? T("HistoryNoPayouts") : ""),
-            Payouts = payouts.Select(payout => new
-            {
-                When = $"{When(payout.At)} · {_model.RewardDescription(payout)}",
-                Amount = _model.FormatKrx(payout.Krx),
-                Transaction = RewardService.TransactionLink(payout.TransactionId),
-                CanOpenTransaction = RewardService.TransactionLink(payout.TransactionId) is not null
-            }).ToArray()
-        };
+        Detail.DataContext = _presentation.GetDetail(session, _statusId == session.Id ? _refreshStatus : null, key => this.FindResource(key));
     }
-
-    internal static string Source(RewardSource source) =>
-        source switch { RewardSource.Solo => "Solo", RewardSource.Suprnova => "Suprnova", _ => T("HistoryOtherPool") };
-
-    private static string Status(MiningSession session) =>
-        T(session.Interrupted ? "HistoryInterrupted" : session.Ended is null ? "HistoryRunning" : "HistoryEnded");
 
     private void DisplayValuationRates()
     {
-        var active = _model.ActiveHistorySession;
-        _valuationSessionId = active?.Id;
-        var rates = active is null ? _model.DefaultValuationRates : new(active.Rate, active.KrxPrice);
-        Rate.Text = rates.Electricity?.ToString(_model.RewardsCulture) ?? "";
-        KrxPrice.Text = rates.KrxPrice?.ToString("0.0000000", _model.RewardsCulture) ?? "";
-        ValuationScope.Text = T(active is null ? "HistoryNextSessionRates" : "HistoryActiveSessionRates");
+        var fields = _presentation.ValuationFields();
+        _valuationSessionId = fields.SessionId;
+        Rate.Text = fields.Electricity;
+        KrxPrice.Text = fields.KrxPrice;
+        ValuationScope.Text = fields.Scope;
     }
 
     private async void SaveRates_Click(object? sender, RoutedEventArgs e)
     {
-        if (!SessionHistoryStore.TryParseRate(Rate.Text ?? "", out var rate))
+        var error = HistoryPresentation.ValidateRates(Rate.Text ?? "", KrxPrice.Text ?? "", out var rates);
+        if (error is not null)
         {
-            Feedback.Text = T("HistoryInvalidRate");
-            Rate.Focus();
-            return;
-        }
-
-        if (!SessionHistoryStore.TryParseKrxPrice(KrxPrice.Text ?? "", out var price))
-        {
-            Feedback.Text = T("HistoryInvalidKrxPrice");
-            KrxPrice.Focus();
+            Feedback.Text = T(error);
+            (error == "HistoryInvalidRate" ? Rate : KrxPrice).Focus();
             return;
         }
 
         SaveRates.IsEnabled = false;
         try
         {
-            var saved = await _model.SaveValuationRatesAsync(_valuationSessionId, new(rate, price));
+            var saved = await _model.SaveValuationRatesAsync(_valuationSessionId, rates);
             DisplayValuationRates();
             Feedback.Text = T(saved ? "HistoryValuationSaved" : "HistoryValuationSessionChanged");
         }
@@ -165,7 +110,7 @@ public partial class HistoryWindow : Window
     {
         if (_deleting || _model.History.FirstOrDefault(session => session.Id == SelectedId) is not { Ended: not null } selected) return;
 
-        var message = string.Format(_model.RewardsCulture, T("HistoryDeleteConfirm"), Source(selected.Source), When(selected.Started));
+        var message = string.Format(_model.RewardsCulture, T("HistoryDeleteConfirm"), HistoryPresentation.Source(selected.Source), _presentation.When(selected.Started));
         if (!await DesktopDialogs.ShowAsync(this, message, T("HistoryDelete"), confirm: true)) return;
 
         _deleting = true;
@@ -225,7 +170,5 @@ public partial class HistoryWindow : Window
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (System.ComponentModel.Win32Exception ex) { Feedback.Text = ex.Message; }
     }
-
-    private sealed record SessionRow(Guid Id, string When, string Description);
     private void Close_Click(object? sender, RoutedEventArgs e) => Close();
 }

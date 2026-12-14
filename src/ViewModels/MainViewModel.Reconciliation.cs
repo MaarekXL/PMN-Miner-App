@@ -8,7 +8,10 @@ public sealed partial class MainViewModel
         [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(15), TimeSpan.FromHours(2), TimeSpan.FromHours(12)];
     private readonly Dictionary<(Guid, DateTimeOffset), RewardSnapshot> _runRewards = [];
     private readonly HashSet<(Guid, DateTimeOffset)> _reconcilingRuns = [];
+    private readonly Dictionary<Guid, DateTimeOffset> _reconciliationDeadlines = [];
+    private DateTimeOffset? _nextReconciliation;
     private Task? _reconciliationTask;
+    private Task<bool>? _manualReconciliationTask;
 
     private async Task LoadStoredRewardsAsync()
     {
@@ -29,6 +32,7 @@ public sealed partial class MainViewModel
         foreach (var record in History)
         {
             if (ProjectRewards(record) is { } projection) _history[record.Id] = record.WithVerifiedRewards(projection);
+            ScheduleReconciliation(record);
         }
     }
 
@@ -79,11 +83,28 @@ public sealed partial class MainViewModel
         NotifyRewards();
     }
 
+    private void ScheduleReconciliation(MiningSession session)
+    {
+        var due = session.Source == RewardSource.Unavailable ? null
+            : session.MiningRuns.Where(run => run.Ended.HasValue).Select(run => run.RecheckAt).Min();
+        if (due is { } at)
+        {
+            if (_reconciliationDeadlines.TryGetValue(session.Id, out var previous) && previous == at) return;
+            _reconciliationDeadlines[session.Id] = at;
+            _nextReconciliation = null;
+        }
+        else if (_reconciliationDeadlines.Remove(session.Id)) _nextReconciliation = null;
+    }
+
     private void QueueReconciliation()
     {
         if (_shutdownStarted || _reconciliationTask is { IsCompleted: false }) return;
         var now = DateTimeOffset.UtcNow;
-        var pending = History.Where(session => session.Source != RewardSource.Unavailable)
+        _nextReconciliation ??= _reconciliationDeadlines.Values.DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
+        if (now < _nextReconciliation) return;
+
+        var pending = _reconciliationDeadlines.Where(item => item.Value <= now)
+            .Select(item => _history[item.Key])
             .SelectMany(session => session.MiningRuns.Select(run => (session, run)))
             .Where(item => item.run.Ended.HasValue && item.run.RecheckAt <= now
                 && !_reconcilingRuns.Contains((item.session.Id, item.run.Started)))
@@ -94,7 +115,7 @@ public sealed partial class MainViewModel
 
     private async Task<bool> ReconcileRunAsync(MiningSession session, MiningRun run, bool manual, CancellationToken ct)
     {
-        if (run.Ended is not DateTimeOffset ended || session.Source == RewardSource.Unavailable) return false;
+        if (_shutdownStarted || run.Ended is not DateTimeOffset ended || session.Source == RewardSource.Unavailable) return false;
         var key = (session.Id, run.Started);
         if (!_reconcilingRuns.Add(key)) return false;
         try

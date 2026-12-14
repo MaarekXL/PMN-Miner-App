@@ -13,7 +13,7 @@ public sealed class NodeService : IAsyncDisposable
     public bool IsOwnedRunning => _process is { HasExited: false };
     internal long Generation => Volatile.Read(ref _generation);
     public event Action<string, LogStream, long>? LineReceived;
-    public event Action<int>? Exited;
+    public event Action<int, long>? Exited;
 
     public async Task StartAsync(NodeConfig config, string address, int port, CancellationToken ct = default)
     {
@@ -89,7 +89,7 @@ public sealed class NodeService : IAsyncDisposable
     private void OnExited(Process process, long generation)
     {
         if (!ReferenceEquals(_process, process) || generation != _generation) return;
-        Exited?.Invoke(process.ExitCode);
+        Exited?.Invoke(process.ExitCode, generation);
     }
 
     public async ValueTask DisposeAsync()

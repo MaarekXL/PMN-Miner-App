@@ -95,6 +95,7 @@
  <sys:String x:Key="LogMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mineur démarré.</sys:String>
  <sys:String x:Key="LogPoolMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mineur démarré en mode pool Stratum v3.</sys:String>
  <sys:String x:Key="LogSuprnovaMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mineur officiel Suprnova démarré. Le premier chargement des modèles peut rester à 0 H/s pendant plusieurs minutes.</sys:String>
+ <sys:String x:Key="LogMinerOutputTimeout" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">La fermeture du flux de sortie du mineur a dépassé le délai.</sys:String>
  <sys:String x:Key="LogMinerStopped" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Mineur arrêté.</sys:String>
  <sys:String x:Key="LogNodeStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Nœud keryxd démarré. La première synchronisation peut être longue.</sys:String>
  <sys:String x:Key="LogNodeStopped" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Nœud keryxd arrêté.</sys:String>

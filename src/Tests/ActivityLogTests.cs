@@ -84,7 +84,7 @@ internal static class ActivityLogTests
     private static async Task CheckBoundedLogAsync(Action<bool, string> check, LogEntry tick)
     {
         using var journal = new ActivityLogJournal(8) { Mode = ActivityLogMode.Full };
-        const int pausedLines = 3000;
+        const int pausedLines = 9000;
         var path = Path.Combine(Path.GetTempPath(), $"pmn-test-export-{Guid.NewGuid():N}.log");
         try
         {

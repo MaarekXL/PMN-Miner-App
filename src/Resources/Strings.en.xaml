@@ -95,6 +95,7 @@
  <sys:String x:Key="LogMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Miner started.</sys:String>
  <sys:String x:Key="LogPoolMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Miner started in Stratum v3 pool mode.</sys:String>
  <sys:String x:Key="LogSuprnovaMinerStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Official Suprnova miner started. The first model setup can remain at 0 H/s for several minutes.</sys:String>
+ <sys:String x:Key="LogMinerOutputTimeout" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Timed out waiting for the miner output to close.</sys:String>
  <sys:String x:Key="LogMinerStopped" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Miner stopped.</sys:String>
  <sys:String x:Key="LogNodeStarted" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">keryxd node started. The first synchronization can take a long time.</sys:String>
  <sys:String x:Key="LogNodeStopped" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">keryxd node stopped.</sys:String>

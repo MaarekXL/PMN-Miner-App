@@ -141,16 +141,18 @@ public sealed partial class MainViewModel
     [GeneratedRegex(@"\btxid=(?<tx>[a-fA-F0-9]{64})\b")]
     private static partial Regex EscrowClaim();
 
+    private Task? _rewardRefreshTask;
+
     private void QueueRewardRefresh()
     {
-        if (_shutdownStarted || _rewardSession is not { Source: RewardSource.Solo or RewardSource.Suprnova, Refreshing: false, Ended: null } session)
+        if (_shutdownStarted || _rewardRefreshTask is { IsCompleted: false } || _rewardSession is not { Source: RewardSource.Solo or RewardSource.Suprnova, Refreshing: false, Ended: null } session)
             return;
         var now = DateTimeOffset.UtcNow;
         if (now < session.NextRefresh) return;
 
         session.Refreshing = true;
         session.NextRefresh = now.AddSeconds(session.Source == RewardSource.Suprnova ? 60 : 35);
-        _ = RefreshRewardsAsync(session, now, session.EscrowClaims.ToArray(), _lifetime.Token);
+        _rewardRefreshTask = RefreshRewardsAsync(session, now, session.EscrowClaims.ToArray(), _lifetime.Token);
     }
 
     private async Task RefreshRewardsAsync(RewardSession session, DateTimeOffset end, string[] claims, CancellationToken ct)
@@ -178,6 +180,7 @@ public sealed partial class MainViewModel
                 ApplyRunRewards(record, run, snapshot);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { if (!_shutdownStarted) AddApplicationLog(ex.Message, LogSeverity.Warning); }
         finally
         {
             session.Refreshing = false;

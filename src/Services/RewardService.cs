@@ -429,7 +429,11 @@ internal sealed class RewardService : IDisposable
 
     private static bool IsTransactionId(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _rewardSync.Dispose();
+    }
 
     private sealed record ExplorerInferenceTotals(long? Answered, long? Served);
     private sealed record ExplorerServiceStrikes(

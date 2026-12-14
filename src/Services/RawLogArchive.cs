@@ -1,60 +1,97 @@
 using System.IO;
 using System.Text;
+using System.Threading.Channels;
 using PmnMinerApp.Models;
 
 namespace PmnMinerApp.Services;
 
-internal sealed class RawLogArchive : IDisposable
+internal sealed class RawLogArchive : IDisposable, IAsyncDisposable
 {
+    private const int PendingLimit = 4096;
     private static readonly UTF8Encoding Utf8 = new(false);
-    private StreamWriter? _writer;
-    private string? _archivePath;
+    private readonly Channel<ArchiveRequest> _requests = Channel.CreateBounded<ArchiveRequest>(
+        new BoundedChannelOptions(PendingLimit) { SingleReader = true });
+    private readonly Task _worker;
     private Exception? _error;
 
-    internal bool Failed => _error is not null;
+    internal RawLogArchive() => _worker = Task.Run(ProcessRequestsAsync);
+    internal bool Failed => Volatile.Read(ref _error) is not null;
+    internal event Action? WriteFailed;
 
     internal void Append(LogEntry entry)
     {
         if (Failed) return;
+        var request = new AppendRequest(entry);
+        // Keep the full transcript. Only apply backpressure if the disk writer falls behind.
+        if (!_requests.Writer.TryWrite(request))
+            _requests.Writer.WriteAsync(request).AsTask().GetAwaiter().GetResult();
+    }
+
+    private async Task ProcessRequestsAsync()
+    {
+        StreamWriter? writer = null;
+        string? path = null;
         try
         {
-            if (_writer is null)
+            await foreach (var request in _requests.Reader.ReadAllAsync())
             {
-                _archivePath = Path.Combine(Path.GetTempPath(), $"pmn-activity-{Guid.NewGuid():N}.log");
-                var stream = new FileStream(_archivePath, FileMode.CreateNew, FileAccess.Write,
-                    FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.DeleteOnClose);
-                _writer = new StreamWriter(stream, Utf8, 16 * 1024);
+                if (request is AppendRequest append)
+                {
+                    if (Failed) continue;
+                    try
+                    {
+                        if (writer is null)
+                        {
+                            path = Path.Combine(Path.GetTempPath(), $"pmn-activity-{Guid.NewGuid():N}.log");
+                            writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write,
+                                FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.DeleteOnClose), Utf8, 16 * 1024);
+                        }
+                        writer.WriteLine(append.Entry.ExportText);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ReportFailure(ex); }
+                }
+                else if (request is SnapshotRequest export)
+                {
+                    try
+                    {
+                        if (Volatile.Read(ref _error) is { } error)
+                            throw new IOException("The raw activity log is incomplete.", error);
+                        if (writer is null) export.Result.SetResult(new(null, 0));
+                        else
+                        {
+                            writer.Flush();
+                            var length = writer.BaseStream.Position;
+                            var input = new FileStream(path!, FileMode.Open, FileAccess.Read,
+                                FileShare.ReadWrite | FileShare.Delete, 64 * 1024,
+                                FileOptions.Asynchronous | FileOptions.SequentialScan);
+                            export.Result.SetResult(new(input, length));
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        ReportFailure(ex);
+                        export.Result.SetException(ex);
+                    }
+                }
             }
-            _writer.WriteLine(entry.ExportText);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        finally
         {
-            _error = ex;
+            try { writer?.Dispose(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ReportFailure(ex); }
         }
+    }
+
+    private void ReportFailure(Exception error)
+    {
+        if (Interlocked.CompareExchange(ref _error, error, null) is null) WriteFailed?.Invoke();
     }
 
     internal async Task ExportAsync(string path)
     {
-        if (_error is not null) throw new IOException("The raw activity log is incomplete.", _error);
-
-        FileStream? input = null;
-        long remaining = 0;
-        if (_writer is not null)
-        {
-            try
-            {
-                _writer.Flush();
-                remaining = _writer.BaseStream.Position;
-                input = new FileStream(_archivePath!, FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _error = ex;
-                throw;
-            }
-        }
-
+        var result = new TaskCompletionSource<ArchiveSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _requests.Writer.WriteAsync(new SnapshotRequest(result)).ConfigureAwait(false);
+        var (input, remaining) = await result.Task.ConfigureAwait(false);
         await using var snapshot = input;
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -82,9 +119,16 @@ internal sealed class RawLogArchive : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    public async ValueTask DisposeAsync()
     {
-        try { _writer?.Dispose(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _error ??= ex; }
+        _requests.Writer.TryComplete();
+        await _worker.ConfigureAwait(false);
     }
+
+    private abstract record ArchiveRequest;
+    private sealed record AppendRequest(LogEntry Entry) : ArchiveRequest;
+    private sealed record SnapshotRequest(TaskCompletionSource<ArchiveSnapshot> Result) : ArchiveRequest;
+    private readonly record struct ArchiveSnapshot(FileStream? Input, long Length);
 }

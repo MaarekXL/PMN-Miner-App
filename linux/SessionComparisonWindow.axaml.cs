@@ -22,7 +22,7 @@ public partial class SessionComparisonWindow : Window
     }
 
     private string Label(MiningSession session) =>
-        $"{HistoryWindow.Source(session.Source)} · {session.Started.ToLocalTime().ToString("g", _model.RewardsCulture)}";
+        $"{HistoryPresentation.Source(session.Source)} · {session.Started.ToLocalTime().ToString("g", _model.RewardsCulture)}";
 
     private void CompareWith_Changed(object? sender, SelectionChangedEventArgs e)
     {

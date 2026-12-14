@@ -38,12 +38,6 @@ public sealed class NvidiaService
         return result;
     }
 
-    public async Task<GpuMetrics> GetMetricsAsync(int index, CancellationToken ct = default)
-    {
-        var all = await GetAllMetricsAsync(ct);
-        return all.TryGetValue(index, out var metrics) ? metrics : throw new InvalidOperationException("Réponse NVIDIA incomplète.");
-    }
-
     public async Task SetPowerLimitAsync(GpuInfo gpu, double watts, CancellationToken ct = default)
     {
         var clamped = Math.Clamp(watts, gpu.PowerMinW, gpu.PowerMaxW);

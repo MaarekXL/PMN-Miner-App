@@ -15,7 +15,7 @@
     <Product>PMN Miner App</Product>
     <Description>Parmeton Network mining console with Keryx support.</Description>
     <RootNamespace>PmnMinerApp</RootNamespace>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>

@@ -8,6 +8,7 @@ public sealed partial class MainViewModel
     private InferenceWalletSnapshot _inferenceWallet = new();
     private DateTimeOffset _nextInferenceCheck;
     private CancellationTokenSource? _inferenceRequest;
+    private Task? _inferenceRefreshTask;
     private bool _inferenceReadFailed;
 
     public bool HasInferenceAddress => _inferenceAddress is not null;
@@ -57,12 +58,12 @@ public sealed partial class MainViewModel
 
     private void QueueInferenceRefresh()
     {
-        if (_shutdownStarted || _inferenceAddress is not { } address || _inferenceRequest is not null
+        if (_shutdownStarted || _inferenceRefreshTask is { IsCompleted: false } || _inferenceAddress is not { } address || _inferenceRequest is not null
             || DateTimeOffset.UtcNow < _nextInferenceCheck) return;
 
         var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _inferenceRequest = request;
-        _ = RefreshInferenceAsync(address, request);
+        _inferenceRefreshTask = RefreshInferenceAsync(address, request);
     }
 
     private async Task RefreshInferenceAsync(string address, CancellationTokenSource request)
@@ -78,6 +79,16 @@ public sealed partial class MainViewModel
             NotifyInferenceWallet();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!_shutdownStarted && ReferenceEquals(_inferenceRequest, request))
+            {
+                _inferenceReadFailed = true;
+                _nextInferenceCheck = DateTimeOffset.UtcNow.AddSeconds(30);
+                NotifyInferenceWallet();
+                AddApplicationLog(ex.Message, LogSeverity.Warning);
+            }
+        }
         finally
         {
             if (ReferenceEquals(_inferenceRequest, request)) _inferenceRequest = null;

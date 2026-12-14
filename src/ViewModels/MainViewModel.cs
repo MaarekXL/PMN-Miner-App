@@ -31,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly HashSet<string> _powerChanges = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _powerGate = new(1, 1);
     private bool _stoppingMiner;
+    private Task? _miningStopTask;
     private readonly Dictionary<int, int> _minerGpuIndexMap = [];
     private readonly HashSet<string> _pausedBlockers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _activeBlockers = new(StringComparer.OrdinalIgnoreCase);
@@ -39,14 +40,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private MinerConnection? _activeMinerConnection;
     private MinerBackend _activeMinerBackend = MinerBackend.Reference;
     private UserSettings _settings = new();
-    private bool _logPaused, _logPausedForError, _shutdownStarted, _minerStopRequested, _nodeStopRequested, _nodeReachable, _shutdownManagedKubo;
+    private bool _logPaused, _logPausedForError, _shutdownStarted, _nodeStopRequested, _nodeReachable, _shutdownManagedKubo;
     private bool _zeroHashrateWarning, _temperatureWarning, _hasObservedHashrate;
     private int _newLogCount;
     private string _language = "fr", _wallet = "", _nodeAddress = "127.0.0.1", _poolAddress = "", _suprnovaMinerPath = "", _suprnovaWorker = "rig01", _suprnovaPoolAddress = "stratum+tcp://krx.suprnova.cc:4404", _status = "", _statusKey = "StatusInitializing", _statusForeground = "#8CF8FB", _statusDot = "#22E5EA";
-    private DateTime _lastMonitoringError = DateTime.MinValue;
+    private DateTime _lastMonitoringError, _lastNvidiaError;
     private int _nodePort = 22110;
     private long _accepted, _rejected;
-    private string _hashrate = "0.00 MH/s", _power = "— W", _temperature = "— °C", _utilization = "— %", _memory = "—", _efficiency = "— MH/W", _uptime = "—", _nodeSyncText = "", _modelStatusText = "", _serviceStatusText = "";
+    private string _hashrate = "0.00 MH/s", _power = "— W", _temperature = "— °C", _efficiency = "— MH/W", _uptime = "—", _nodeSyncText = "", _modelStatusText = "", _serviceStatusText = "";
     private double _modelProgress;
     private bool _modelProgressVisible;
     private GpuDeviceViewModel? _selectedPowerGpu;
@@ -105,8 +106,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string Hashrate { get => _hashrate; private set => Set(ref _hashrate, value); }
     public string Power { get => _power; private set => Set(ref _power, value); }
     public string Temperature { get => _temperature; private set => Set(ref _temperature, value); }
-    public string Utilization { get => _utilization; private set => Set(ref _utilization, value); }
-    public string Memory { get => _memory; private set => Set(ref _memory, value); }
     public string Efficiency { get => _efficiency; private set => Set(ref _efficiency, value); }
     public string Uptime { get => _uptime; private set => Set(ref _uptime, value); }
     public long Accepted { get => _accepted; private set => Set(ref _accepted, value); }
@@ -239,16 +238,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SaveEscrowCertCommand = new(SaveEscrowCertificateAsync);
         foreach (var command in new[] { StartCommand, StopCommand, StartNodeCommand, StopNodeCommand, ApplyPowerCommand, RefreshCommand, ResumeLogCommand, CopyEscrowKeyCommand, PasteEscrowCertCommand, SaveEscrowCertCommand })
             command.Failed += ex => AddApplicationLog(ex.Message, LogSeverity.Warning);
+        _journal.ArchiveWriteFailed += () => UiPlatform.Post(() => Raise(nameof(LogArchiveFailed)));
         _miner.LineReceived += (line, stream, generation) => QueueExternalLog(line, LogSource.Miner, stream, generation);
         _node.LineReceived += (line, stream, generation) => QueueExternalLog(line, LogSource.Node, stream, generation);
-        _miner.Exited += code =>
-        {
-            UiPlatform.Post(async () => await OnMinerExitedAsync(code));
-        };
-        _node.Exited += code =>
-        {
-            UiPlatform.Post(async () => await OnNodeExitedAsync(code));
-        };
+        _miner.Exited += (code, generation) => UiPlatform.Post(() => _ = OnMinerExitedAsync(code, generation));
+        _node.Exited += (code, generation) => UiPlatform.Post(() => _ = OnNodeExitedAsync(code, generation));
     }
 
     public async Task InitializeAsync()
@@ -525,7 +519,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _minerGpuIndexMap.Clear();
             foreach (var entry in launch.Where(x => x.IsSelected).OrderBy(x => x.Index).Select((gpu, logicalIndex) => (gpu.Index, logicalIndex)))
                 _minerGpuIndexMap[entry.logicalIndex] = entry.Index;
-            _minerStopRequested = false;
             _activeMinerConfig = requestedConfig;
             _activeMinerConnection = connection;
             _activeMinerBackend = requestedBackend;
@@ -589,7 +582,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             SetStatus("StatusStopping");
             await StopMinerAndRestorePowerAsync(_lifetime.Token);
-            ResetMiningHealth();
             SetStatus("StatusStopped");
             AddApplicationLog(T("LogMinerStopped"));
         }
@@ -597,29 +589,50 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         finally { RaiseProcessState(); }
     }
 
-    private async Task StopMinerAndRestorePowerAsync(CancellationToken ct)
+    private Task StopMinerAndRestorePowerAsync(CancellationToken ct) =>
+        _miningStopTask = StopMiningAsync(ct);
+
+    private async Task StopMiningAsync(CancellationToken ct)
     {
         _stoppingMiner = true;
-        _minerStopRequested = true;
         RefreshCommands();
         try
         {
-            await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, ct);
+            try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, ct); }
+            finally
+            {
+                if (!_miner.IsRunning) await CompleteMiningStopAsync(interrupted: false);
+            }
         }
         finally
         {
-            if (!_miner.IsRunning)
-            {
-                FinishRewardSession();
-                await RestorePowerLimitsAsync(true);
-                await ShutdownManagedKuboAsync();
-            }
-            else
-            {
-                _minerStopRequested = false;
-            }
             _stoppingMiner = false;
-            RefreshCommands();
+            RaiseProcessState();
+        }
+    }
+
+    private async Task CompleteMiningStopAsync(bool interrupted, bool logPower = true)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(1, _activeMinerConfig.StopTimeoutSeconds)));
+            try { await _miner.DrainExitedOutputAsync(timeout.Token); }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                AddApplicationLog(T("LogMinerOutputTimeout"), LogSeverity.Warning);
+            }
+            DrainCapturedLogPrefix();
+            FinishRewardSession(interrupted);
+            ResetMiningHealth();
+            Hashrate = "0.00 MH/s";
+            Uptime = "—";
+            ServiceStatusText = "";
+            foreach (var gpu in Gpus) gpu.ResetMinerStats(false);
+        }
+        finally
+        {
+            await RestorePowerLimitsAsync(logPower);
+            await ShutdownManagedKuboAsync();
         }
     }
 
@@ -741,32 +754,43 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                IReadOnlyDictionary<int, GpuMetrics>? metrics = null;
-                MinerApiStats? api = null;
-                QueueInferenceRefresh();
-                var nodeCheck = CheckNodeSyncAsync(ct);
-                var minerGeneration = _miner.Generation;
-                try { metrics = await _nvidia.GetAllMetricsAsync(ct); }
-                catch (Exception ex)
+                try { await SampleMonitoringAsync(ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    if (DateTime.UtcNow - _lastMonitoringError > TimeSpan.FromMinutes(1))
-                    {
-                        _lastMonitoringError = DateTime.UtcNow;
-                        UiPlatform.Post(() => AddApplicationLog($"NVIDIA: {ex.Message}", LogSeverity.Warning));
-                    }
+                    if (DateTime.UtcNow - _lastMonitoringError < TimeSpan.FromMinutes(1)) continue;
+                    _lastMonitoringError = DateTime.UtcNow;
+                    AddApplicationLog($"Monitoring: {ex.Message}", LogSeverity.Warning);
                 }
-                var sampledAt = DateTimeOffset.UtcNow;
-                if (minerGeneration == _miner.Generation && _miner.IsRunning) api = await _statsApi.TryGetAsync(_activeMinerConfig.StatsAddress, _activeMinerConfig.StatsPort, ct);
-                await UiPlatform.InvokeAsync(() => ApplyMonitoring(metrics, minerGeneration == _miner.Generation ? api : null,
-                    minerGeneration == _miner.Generation ? sampledAt : null));
-                await nodeCheck;
             }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    private async Task SampleMonitoringAsync(CancellationToken ct)
+    {
+        QueueInferenceRefresh();
+        var nodeCheck = CheckNodeSyncAsync(ct);
+        try
         {
-            await UiPlatform.InvokeAsync(() => AddApplicationLog($"Monitoring: {ex.Message}", LogSeverity.Warning));
+            IReadOnlyDictionary<int, GpuMetrics>? metrics = null;
+            var minerGeneration = _miner.Generation;
+            try { metrics = await _nvidia.GetAllMetricsAsync(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                if (DateTime.UtcNow - _lastNvidiaError >= TimeSpan.FromMinutes(1))
+                {
+                    _lastNvidiaError = DateTime.UtcNow;
+                    AddApplicationLog($"NVIDIA: {ex.Message}", LogSeverity.Warning);
+                }
+            }
+            var sampledAt = DateTimeOffset.UtcNow;
+            var api = minerGeneration == _miner.Generation && _miner.IsRunning
+                ? await _statsApi.TryGetAsync(_activeMinerConfig.StatsAddress, _activeMinerConfig.StatsPort, ct)
+                : null;
+            await UiPlatform.InvokeAsync(() => ApplyMonitoring(metrics, minerGeneration == _miner.Generation ? api : null,
+                minerGeneration == _miner.Generation ? sampledAt : null));
         }
+        finally { await nodeCheck; }
     }
 
     private void ApplyMonitoring(IReadOnlyDictionary<int, GpuMetrics>? metrics, MinerApiStats? api, DateTimeOffset? sampledAt)
@@ -828,8 +852,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var maximumTemperature = selectedMetrics.Length > 0 ? selectedMetrics.Max(x => x.TemperatureC) : (double?)null;
         Power = selectedMetrics.Length > 0 ? $"{totalPower:0.0} W" : "— W";
         Temperature = maximumTemperature is double temperature ? $"{temperature:0} °C" : "— °C";
-        Utilization = selectedMetrics.Length > 0 ? $"{selectedMetrics.Average(x => x.UtilizationPercent):0} %" : "— %";
-        Memory = selectedMetrics.Length > 0 ? $"{selectedMetrics.Sum(x => x.MemoryUsedMiB)} / {selectedMetrics.Sum(x => x.MemoryTotalMiB)} MiB" : "—";
         Efficiency = totalPower > 0 ? $"{hashMh / totalPower:0.000} MH/W" : "— MH/W";
         _hasObservedHashrate |= hashMh > 0;
         var suprnovaStartupGrace = !_hasObservedHashrate && _activeMinerBackend == MinerBackend.Suprnova
@@ -1054,30 +1076,34 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         else if (_miner.IsRunning) SetStatus("StatusMining");
     }
 
-    private async Task OnMinerExitedAsync(int code)
+    private Task OnMinerExitedAsync(int code, long generation)
     {
-        FinishRewardSession(interrupted: code != 0 && !_minerStopRequested);
-        ResetMiningHealth();
-        Hashrate = "0.00 MH/s";
-        Uptime = "—";
-        ServiceStatusText = "";
-        foreach (var gpu in Gpus) gpu.ResetMinerStats(false);
-        if (!_minerStopRequested)
+        if (_shutdownStarted || _stoppingMiner || generation != _miner.Generation) return Task.CompletedTask;
+        return _miningStopTask = HandleMinerExitAsync(code);
+    }
+
+    private async Task HandleMinerExitAsync(int code)
+    {
+        _stoppingMiner = true;
+        RefreshCommands();
+        try
         {
-            _stoppingMiner = true;
-            RefreshCommands();
-            await RestorePowerLimitsAsync(true);
-            await ShutdownManagedKuboAsync();
+            await CompleteMiningStopAsync(interrupted: code != 0);
+            if (_shutdownStarted) return;
+            if (_activeBlockers.Contains("ipfs")) await TryRepairIpfsAfterFailureAsync();
+            if (_activeBlockers.Count == 0)
+            {
+                SetStatus(code == 0 ? "StatusStopped" : "StatusStartFailed");
+                if (code != 0) Status = $"{Status} (code {code})";
+            }
+            else UpdateBlockingStatus();
+        }
+        catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
+        finally
+        {
             _stoppingMiner = false;
+            RaiseProcessState();
         }
-        if (_activeBlockers.Contains("ipfs")) await TryRepairIpfsAfterFailureAsync();
-        if (_activeBlockers.Count == 0)
-        {
-            SetStatus(code == 0 ? "StatusStopped" : "StatusStartFailed");
-            if (code != 0) Status = $"{Status} (code {code})";
-        }
-        else UpdateBlockingStatus();
-        RaiseProcessState();
     }
 
     private async Task TryRepairIpfsAfterFailureAsync()
@@ -1096,10 +1122,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddApplicationLog($"IPFS: {ex.Message}", LogSeverity.Error);
         }
     }
-    private async Task OnNodeExitedAsync(int code)
+    private async Task OnNodeExitedAsync(int code, long generation)
     {
+        if (_shutdownStarted || generation != _node.Generation) return;
         ResetNodeSync();
-        if (!_nodeStopRequested && !_shutdownStarted)
+        if (!_nodeStopRequested)
         {
             var minerRunning = _miner.IsRunning;
             var dependsOnNode = _activeMinerConnection is { IsPool: false };
@@ -1148,7 +1175,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (_shutdownStarted) return;
         _shutdownStarted = true;
-        _minerStopRequested = true;
         _nodeStopRequested = true;
         _lifetime.Cancel();
         if (_monitorTask is not null)
@@ -1157,15 +1183,24 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             catch (TimeoutException) { }
             catch (OperationCanceledException) { }
         }
+        if (_miningStopTask is { IsCompleted: false } stop)
+        {
+            try { await stop; }
+            catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
+        }
         try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, CancellationToken.None); } catch { }
-        FinishRewardSession(interrupted: _miner.IsRunning);
-        try { await ShutdownManagedKuboAsync(); } catch { }
-        await RestorePowerLimitsAsync(false);
+        try { await CompleteMiningStopAsync(interrupted: _miner.IsRunning, logPower: false); }
+        catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
         try { await _node.StopAsync(CancellationToken.None); } catch { }
         try { await SaveSettingsAsync(); } catch { }
-        if (_reconciliationTask is not null) await _reconciliationTask;
+        try
+        {
+            await Task.WhenAll(new[] { _rewardRefreshTask, _inferenceRefreshTask, _reconciliationTask, _manualReconciliationTask }.OfType<Task>());
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
         await _historyWrite;
-        CloseActivityLog();
+        await CloseActivityLogAsync();
         await _miner.DisposeAsync(); await _node.DisposeAsync(); _nodeSyncService.Dispose(); _statsApi.Dispose(); _rewardService.Dispose(); _lifetime.Dispose();
     }
 

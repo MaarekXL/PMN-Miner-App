@@ -156,7 +156,13 @@ public sealed partial class MainViewModel
         }, save: true);
     }
 
-    internal async Task<bool> RefreshHistoryPayoutsAsync(MiningSession record)
+    internal Task<bool> RefreshHistoryPayoutsAsync(MiningSession record)
+    {
+        if (_shutdownStarted || _manualReconciliationTask is { IsCompleted: false }) return Task.FromResult(false);
+        return _manualReconciliationTask = RefreshHistoryPayoutsCoreAsync(record);
+    }
+
+    private async Task<bool> RefreshHistoryPayoutsCoreAsync(MiningSession record)
     {
         if (!_history.TryGetValue(record.Id, out var latest)) return false;
         var ready = true;
@@ -187,6 +193,7 @@ public sealed partial class MainViewModel
             var activity = _history[id].WalletActivity;
             await _historyStore.DeleteAsync(activity, HistoryWarning);
             _history.Remove(id);
+            if (_reconciliationDeadlines.Remove(id)) _nextReconciliation = null;
             foreach (var run in session.MiningRuns) _runRewards.Remove((id, run.Started));
             _historyFailures.Remove(id);
             _deletedWalletActivity.Add(activity);
@@ -225,6 +232,7 @@ public sealed partial class MainViewModel
         _history[session.Id] = session;
         if (save && _deletingSessionId != session.Id)
         {
+            ScheduleReconciliation(session);
             _unsavedHistory.Add(session.Id);
             if (_historyWrite.IsCompleted) _historyWrite = PersistHistoryAsync();
         }

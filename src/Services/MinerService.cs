@@ -14,7 +14,7 @@ public sealed class MinerService : IAsyncDisposable
     public bool IsRunning => _process is { HasExited: false };
     internal long Generation => Volatile.Read(ref _generation);
     public event Action<string, LogStream, long>? LineReceived;
-    public event Action<int>? Exited;
+    public event Action<int, long>? Exited;
 
     public async Task StartAsync(
         MinerConfig config,
@@ -93,6 +93,9 @@ public sealed class MinerService : IAsyncDisposable
         finally { _gate.Release(); }
     }
 
+    internal Task DrainExitedOutputAsync(CancellationToken ct) =>
+        _process is { HasExited: true } process ? process.WaitForExitAsync(ct) : Task.CompletedTask;
+
     private void OnOutput(Process process, long generation, string? line, LogStream stream)
     {
         if (!ReferenceEquals(_process, process) || generation != _generation || line is null) return;
@@ -102,7 +105,7 @@ public sealed class MinerService : IAsyncDisposable
     private void OnExited(Process process, long generation)
     {
         if (!ReferenceEquals(_process, process) || generation != _generation) return;
-        Exited?.Invoke(process.ExitCode);
+        Exited?.Invoke(process.ExitCode, generation);
     }
     internal static IReadOnlyList<string> BuildArguments(
         MinerConfig config,

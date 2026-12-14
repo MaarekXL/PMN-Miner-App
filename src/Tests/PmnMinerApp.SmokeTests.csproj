@@ -39,6 +39,7 @@
     <Compile Include="..\Services\GracefulProcessStopper.cs" Link="Source\GracefulProcessStopper.cs" />
     <Compile Include="..\Services\MinerLogParser.cs" Link="Source\MinerLogParser.cs" />
     <Compile Include="..\Services\MinerService.cs" Link="Source\MinerService.cs" />
+    <Compile Include="..\Services\MinerStatsService.cs" Link="Source\MinerStatsService.cs" />
     <Compile Include="..\Services\MiningHealthMonitor.cs" Link="Source\MiningHealthMonitor.cs" />
     <Compile Include="..\Services\NodeSyncTracker.cs" Link="Source\NodeSyncTracker.cs" />
     <Compile Include="..\Services\IpfsPreflightService.cs" Link="Source\IpfsPreflightService.cs" />

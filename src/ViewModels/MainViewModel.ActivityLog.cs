@@ -118,9 +118,7 @@ public sealed partial class MainViewModel
             UpdateBlockingStatus();
         }
 
-        var archiveFailed = LogArchiveFailed;
         _journal.Record(entry, IsLogPaused);
-        if (!archiveFailed && LogArchiveFailed) Raise(nameof(LogArchiveFailed));
         if (IsLogPaused) NewLogCount = _journal.PendingCount;
         if (blocker is not null && _pausedBlockers.Add(blocker)) PauseLog(true);
     }
@@ -152,7 +150,7 @@ public sealed partial class MainViewModel
         foreach (var item in prefix) AddLogCore(item.At, item.Line, item.Source, item.Stream, item.Generation);
     }
 
-    private void CloseActivityLog()
+    private async ValueTask CloseActivityLogAsync()
     {
         // Producers have stopped. Drain their final lines before closing the archive.
         lock (_pendingLogGate)
@@ -162,6 +160,6 @@ public sealed partial class MainViewModel
         }
         DrainCapturedLogPrefix();
         _logCaptureClosed = true;
-        _journal.Dispose();
+        await _journal.DisposeAsync();
     }
 }

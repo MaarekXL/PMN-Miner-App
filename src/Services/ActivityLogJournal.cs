@@ -45,7 +45,7 @@ public sealed class ActivityLogRow : ObservableObject
     public override string ToString() => CanExpand ? $"{DisplayText}  {RepeatText}" : DisplayText;
 }
 
-internal sealed partial class ActivityLogJournal(int displayLimit = ActivityLogJournal.DisplayLimit) : IDisposable
+internal sealed partial class ActivityLogJournal(int displayLimit = ActivityLogJournal.DisplayLimit) : IDisposable, IAsyncDisposable
 {
     internal const int DisplayLimit = 4096;
     private static readonly TimeSpan GroupWindow = TimeSpan.FromSeconds(30);
@@ -60,6 +60,11 @@ internal sealed partial class ActivityLogJournal(int displayLimit = ActivityLogJ
     internal ObservableCollection<ActivityLogRow> Rows { get; } = [];
     internal int PendingCount => (int)Math.Min(int.MaxValue, _pendingCount);
     internal bool ArchiveFailed => _archive.Failed;
+    internal event Action? ArchiveWriteFailed
+    {
+        add => _archive.WriteFailed += value;
+        remove => _archive.WriteFailed -= value;
+    }
 
     internal void Record(LogEntry entry, bool paused)
     {
@@ -108,6 +113,7 @@ internal sealed partial class ActivityLogJournal(int displayLimit = ActivityLogJ
     internal string ViewText() => string.Join(Environment.NewLine, Rows);
     internal Task ExportAsync(string path) => _archive.ExportAsync(path);
     public void Dispose() => _archive.Dispose();
+    public ValueTask DisposeAsync() => _archive.DisposeAsync();
 
     private ActivityLogRow? Project(LogEntry entry, long position)
     {

@@ -98,6 +98,18 @@ foreach (var backend in Enum.GetValues<MinerBackend>())
         $"{backend} preserves a manual model choice without changing the native ceiling");
 }
 
+foreach (var payload in new[] { "{}", """{"devices":null}""", """{"devices":[null]}""" })
+{
+    using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload));
+    var stats = await MinerStatsService.ParseStatsAsync(stream);
+    Check(stats?.Devices.Count == 0, "missing or null telemetry devices leave an empty, iterable list");
+}
+using (var stream = new MemoryStream("""{"devices":[null,{"id":"GPU0"}]}"""u8.ToArray()))
+{
+    var stats = await MinerStatsService.ParseStatsAsync(stream);
+    Check(stats?.Devices.SingleOrDefault()?.Id == "GPU0", "valid telemetry survives a null device entry");
+}
+
 var officialStats = JsonSerializer.Deserialize<MinerApiStats>(
     """{"total_hashrate_hs":1000000,"accepted_blocks":3,"devices":[{"id":"GPU0","hashrate_hs":1000000,"fan_percent":42,"power_draw_w":72.5}]}""");
 Check(officialStats is { AcceptedBlocks: 3, Shares: null }
