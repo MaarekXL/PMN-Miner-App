@@ -50,6 +50,7 @@ public sealed class MinerService : IAsyncDisposable
             };
             foreach (var arg in arguments) psi.ArgumentList.Add(arg);
             ConfigureGpuEnvironment(psi, gpus);
+            psi.Environment.Remove("KERYX_RESIDENT_TREE");
             if (backend == MinerBackend.Reference)
             {
                 if (OperatingSystem.IsLinux()) psi.Environment["HOME"] = psi.WorkingDirectory;
@@ -126,7 +127,8 @@ public sealed class MinerService : IAsyncDisposable
                 "-a", $"{wallet}.{worker.Trim()}",
                 "-s", connection.Address,
                 "--api-bind", $"{config.StatsAddress}:{config.StatsPort}",
-                "--no-tui"
+                "--no-tui",
+                "--no-resident-tree"
             };
             AddModelArguments(args, selected);
             return args;
@@ -147,20 +149,21 @@ public sealed class MinerService : IAsyncDisposable
             referenceArgs.Insert(4, "--port");
             referenceArgs.Insert(5, port.ToString());
         }
+        // Keryx PoM uses --max as the ceiling for native per-GPU selection.
+        if (selected.Any(gpu => gpu.ForcedModel is null)) referenceArgs.Add("--max");
         AddModelArguments(referenceArgs, selected);
         return referenceArgs;
     }
 
     private static void AddModelArguments(List<string> args, IReadOnlyList<GpuLaunchSelection> selected)
     {
-        if (selected.Any(x => !x.IsAuto))
-        {
-            args.Add("--force-model");
-            // CUDA_VISIBLE_DEVICES below remaps the selected cards to contiguous
-            // logical ordinals in this exact order. --force-model is positional
-            // in that remapped order, so deselected cards must not be included.
-            args.Add(string.Join(',', selected.Select(x => x.IsAuto ? x.AutoForceName : x.ForceName)));
-        }
+        var lastForced = selected.Count - 1;
+        while (lastForced >= 0 && selected[lastForced].ForcedModel is null) lastForced--;
+        if (lastForced < 0) return;
+
+        // Both miners fall back to native Auto for empty and omitted CUDA slots.
+        args.Add("--force-model");
+        args.Add(string.Join(',', selected.Take(lastForced + 1).Select(gpu => gpu.ForcedModel)));
     }
 
     internal static string ResolveExecutablePath(string value, string? expectedFileName = null)

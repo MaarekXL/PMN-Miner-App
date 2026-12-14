@@ -47,11 +47,12 @@ Check(MinerLogParser.TryParseDeviceIndex("GPU3", out gpu) && gpu == 3
 var minerConfig = new MinerConfig { StatsAddress = "127.0.0.1", StatsPort = 3338 };
 var selections = new[]
 {
-    new GpuLaunchSelection(1, "GPU-one", true, false, "light", "light"),
-    new GpuLaunchSelection(3, "GPU-three", true, true, "", "very-high")
+    new GpuLaunchSelection(1, "GPU-one", true, "light"),
+    new GpuLaunchSelection(3, "GPU-three", true, null)
 };
 var argsList = MinerService.BuildArguments(minerConfig, MinerBackend.Reference, "keryx:testaddress1234567890", MinerConnection.Solo("127.0.0.1", 22110), selections);
-Check(argsList.Contains("--force-model") && argsList.Contains("light,very-high"), "non-contiguous multi-GPU model order");
+Check(argsList.Contains("--max") && argsList.TakeLast(2).SequenceEqual(new[] { "--force-model", "light" }),
+    "reference miner leaves trailing CUDA devices in native Auto without a T2 ceiling");
 var suprnovaArgs = MinerService.BuildArguments(minerConfig, MinerBackend.Suprnova,
     "keryx:testaddress1234567890", MinerConnection.Pool("stratum+tcp://krx.suprnova.cc:4404"), selections, "rig_01");
 Check(suprnovaArgs.SequenceEqual(new[]
@@ -59,7 +60,7 @@ Check(suprnovaArgs.SequenceEqual(new[]
     "-a", "keryx:testaddress1234567890.rig_01",
     "-s", "stratum+tcp://krx.suprnova.cc:4404",
     "--api-bind", "127.0.0.1:3338",
-    "--no-tui", "--force-model", "light,very-high"
+    "--no-tui", "--no-resident-tree", "--force-model", "light"
 }), "Suprnova command-line contract");
 Check(MinerService.TryParsePoolEndpoint("stratum+ssl://krx.suprnova.cc:4405", out var sslHost, out var sslPort)
       && sslHost == "krx.suprnova.cc" && sslPort == 4405, "Suprnova SSL endpoint validation");
@@ -71,17 +72,30 @@ Check(h18Tiers.Select(tier => tier.MinVramGb).SequenceEqual(new[] { 8, 12, 16, 2
     "reference H18 tier VRAM thresholds");
 var h18Selection = new[]
 {
-    new GpuLaunchSelection(0, "GPU-auto", true, true, "", h18Tiers[0].ForceName),
-    new GpuLaunchSelection(2, "GPU-unselected", false, false, "light", "light"),
-    new GpuLaunchSelection(4, "GPU-high", true, false, h18Tiers[7].ForceName, h18Tiers[6].ForceName)
+    new GpuLaunchSelection(4, "GPU-high", true, h18Tiers[7].ForceName),
+    new GpuLaunchSelection(0, "GPU-auto", true, null),
+    new GpuLaunchSelection(2, "GPU-unselected", false, "light"),
+    new GpuLaunchSelection(3, "GPU-mid", true, "high"),
+    new GpuLaunchSelection(5, "GPU-auto-mid", true, null),
+    new GpuLaunchSelection(6, "GPU-low", true, "very-light")
 };
 var h18Pool = MinerConnection.Pool("stratum+ssl://krx.suprnova.cc:4405");
 foreach (var backend in Enum.GetValues<MinerBackend>())
 {
     var launchArgs = MinerService.BuildArguments(minerConfig, backend, "keryx:example00000000000000000", h18Pool, h18Selection, "rig01");
-    Check(launchArgs.TakeLast(2).SequenceEqual(new[] { "--force-model", "very-light,max" }),
-        $"{backend} H18 force-model respects selected CUDA order");
+    Check(launchArgs.TakeLast(2).SequenceEqual(new[] { "--force-model", ",high,max,,very-light" }),
+        $"{backend} honors manual model choices and keeps native Auto in intervening selected CUDA slots");
     Check(!launchArgs.Contains("--port") && launchArgs.Contains(h18Pool.Address), $"{backend} takes the full pool URI");
+
+    var autoArgs = MinerService.BuildArguments(minerConfig, backend, "keryx:example00000000000000000",
+        h18Pool, h18Selection.Select(gpu => gpu with { ForcedModel = null }).ToArray(), "rig01");
+    Check(!autoArgs.Contains("--force-model") && autoArgs.Contains("--max") == (backend == MinerBackend.Reference),
+        $"{backend} allows each GPU to select its best tier when every model is Auto");
+
+    var manualArgs = MinerService.BuildArguments(minerConfig, backend, "keryx:example00000000000000000",
+        h18Pool, [new GpuLaunchSelection(3, "GPU-manual", true, "max")], "rig01");
+    Check(!manualArgs.Contains("--max") && manualArgs.TakeLast(2).SequenceEqual(new[] { "--force-model", "max" }),
+        $"{backend} preserves a manual model choice without changing the native ceiling");
 }
 
 var officialStats = JsonSerializer.Deserialize<MinerApiStats>(

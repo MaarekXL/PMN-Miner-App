@@ -29,6 +29,7 @@
     <Compile Include="SessionHistoryTests.cs" />
     <Compile Include="..\Models\MiningSession.cs" Link="Source\MiningSession.cs" />
     <Compile Include="..\Models\GpuInfo.cs" Link="Source\GpuInfo.cs" />
+    <Compile Include="..\Services\NvidiaService.cs" Link="Source\NvidiaService.cs" />
     <Compile Include="..\Services\SessionHistoryStore.cs" Link="Source\SessionHistoryStore.cs" />
     <Compile Include="..\Models\SessionRewards.cs" Link="Source\SessionRewards.cs" />
     <Compile Include="..\Services\RewardCache.cs" Link="Source\RewardCache.cs" />

@@ -10,14 +10,16 @@ public sealed class NvidiaService
 
     public async Task<IReadOnlyList<GpuInfo>> DetectAsync(CancellationToken ct = default)
     {
-        const string fields = "index,uuid,name,memory.total,power.min_limit,power.max_limit,power.limit,driver_version";
+        const string fields = "index,uuid,name,memory.total,power.min_limit,power.max_limit,power.limit,driver_version,power.default_limit";
         var output = await RunAsync($"--query-gpu={fields} --format=csv,noheader,nounits", ct);
         var result = new List<GpuInfo>();
         foreach (var line in Lines(output))
         {
             var p = SplitCsv(line);
-            if (p.Length < 8 || !int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)) continue;
-            result.Add(new(index, p[1], p[2], Int(p[3]), Double(p[4]), Double(p[5]), Double(p[6]), p[7]));
+            if (p.Length < 9 || !int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)) continue;
+            var factoryLimit = Double(p[8]);
+            result.Add(new(index, p[1], p[2], Int(p[3]), Double(p[4]), Double(p[5]), Double(p[6]), p[7],
+                factoryLimit > 0 && double.IsFinite(factoryLimit) ? factoryLimit : null));
         }
         return result;
     }
@@ -45,7 +47,18 @@ public sealed class NvidiaService
     public async Task SetPowerLimitAsync(GpuInfo gpu, double watts, CancellationToken ct = default)
     {
         var clamped = Math.Clamp(watts, gpu.PowerMinW, gpu.PowerMaxW);
-        await RunAsync($"--id={gpu.Index} --power-limit={clamped.ToString("0.##", CultureInfo.InvariantCulture)}", ct);
+        var device = string.IsNullOrWhiteSpace(gpu.Uuid) ? gpu.Index.ToString(CultureInfo.InvariantCulture) : gpu.Uuid;
+        await RunAsync($"--id={device} --power-limit={clamped.ToString("0.##", CultureInfo.InvariantCulture)}", ct);
+    }
+
+    public async Task<double> RestoreFactoryPowerLimitAsync(GpuInfo gpu)
+    {
+        if (gpu.FactoryPowerLimitW is not double factoryLimit || factoryLimit < gpu.PowerMinW || factoryLimit > gpu.PowerMaxW)
+            throw new InvalidOperationException($"NVIDIA did not report a usable factory power limit for GPU {gpu.Index}.");
+
+        if (Math.Abs(gpu.PowerLimitW - factoryLimit) >= 0.01)
+            await SetPowerLimitAsync(gpu, factoryLimit);
+        return factoryLimit;
     }
 
     private static async Task<string> RunAsync(string arguments, CancellationToken ct)

@@ -28,7 +28,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly MiningHealthMonitor _miningHealth = new();
     private readonly CancellationTokenSource _lifetime = new();
     private Task? _monitorTask;
-    private readonly Dictionary<string, PowerChange> _powerChanges = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _powerChanges = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _powerGate = new(1, 1);
+    private bool _stoppingMiner;
     private readonly Dictionary<int, int> _minerGpuIndexMap = [];
     private readonly HashSet<string> _pausedBlockers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _activeBlockers = new(StringComparer.OrdinalIgnoreCase);
@@ -226,11 +228,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         MiningModeOptions.Add(new("pool", "Pool — Stratum v3", "Pool — Stratum v3", _language));
         _selectedMiningMode = MiningModeOptions[0];
         StartCommand = new(StartAsync, CanStartMiner);
-        StopCommand = new(StopAsync, () => _miner.IsRunning);
+        StopCommand = new(StopAsync, () => _miner.IsRunning && !_stoppingMiner && !_shutdownStarted);
         StartNodeCommand = new(StartNodeAsync, () => IsSoloMode && !_node.IsOwnedRunning && !_nodeReachable && !_miner.IsRunning);
         StopNodeCommand = new(StopNodeAsync, () => IsSoloMode && _node.IsOwnedRunning && !_miner.IsRunning);
-        ApplyPowerCommand = new(ApplyPowerAsync, () => SelectedPowerGpu?.IsSelected == true);
-        RefreshCommand = new(DetectAsync, () => !_miner.IsRunning);
+        ApplyPowerCommand = new(ApplyPowerAsync, CanApplyPower);
+        RefreshCommand = new(DetectAsync, () => !_miner.IsRunning && !_stoppingMiner && !_shutdownStarted);
         ResumeLogCommand = new(() => { ResumeLog(); return Task.CompletedTask; });
         CopyEscrowKeyCommand = new(CopyEscrowKeyAsync, () => !string.IsNullOrWhiteSpace(EscrowPublicKey));
         PasteEscrowCertCommand = new(PasteEscrowCertificateAsync);
@@ -353,14 +355,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (sender is not GpuDeviceViewModel gpu) return;
         if (e.PropertyName == nameof(GpuDeviceViewModel.IsSelected))
         {
-            if (!gpu.IsSelected && _powerChanges.ContainsKey(gpu.Uuid)) _ = RestorePowerForGpuAsync(gpu.Uuid, false);
+            if (!gpu.IsSelected) _ = RestorePowerLimitsAsync(true, gpu.Uuid);
             if (SelectedPowerGpu is null || !SelectedPowerGpu.IsSelected) SelectedPowerGpu = Gpus.FirstOrDefault(x => x.IsSelected) ?? Gpus.FirstOrDefault();
             Raise(nameof(SelectedGpuCount));
         }
         RefreshCommands();
     }
 
-    private bool CanStartMiner() => !IsMinerRunning && MinerStartBlocker() is null;
+    private bool CanStartMiner() => !_stoppingMiner && !_shutdownStarted && !IsMinerRunning && MinerStartBlocker() is null;
 
     private string? MinerStartBlocker()
     {
@@ -517,9 +519,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _pausedBlockers.Clear(); _activeBlockers.Clear();
             var launch = Gpus.OrderBy(gpu => gpu.Index).Select(gpu =>
             {
-                var tier = gpu.SelectedTier ?? TierOptions.First();
-                var automatic = GetAutomaticTier(gpu.Info);
-                return new GpuLaunchSelection(gpu.Index, gpu.Uuid, gpu.IsSelected, tier.IsAuto, tier.Config.ForceName, automatic.ForceName);
+                var forcedModel = gpu.SelectedTier is { IsAuto: false } tier ? tier.Config.ForceName : null;
+                return new GpuLaunchSelection(gpu.Index, gpu.Uuid, gpu.IsSelected, forcedModel);
             }).ToArray();
             _minerGpuIndexMap.Clear();
             foreach (var entry in launch.Where(x => x.IsSelected).OrderBy(x => x.Index).Select((gpu, logicalIndex) => (gpu.Index, logicalIndex)))
@@ -543,13 +544,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddApplicationLog(ex.Message, LogSeverity.Warning);
         }
         finally { RaiseProcessState(); }
-    }
-
-    private TierConfig GetAutomaticTier(GpuInfo gpu)
-    {
-        var gb = gpu.MemoryTotalMiB / 1024d;
-        return _config.Tiers.Where(x => !x.IsAuto && x.MinVramGb <= gb + 0.25).OrderByDescending(x => x.MinVramGb).FirstOrDefault()
-            ?? _config.Tiers.First(x => !x.IsAuto);
     }
 
     private static async Task<bool> IsNodeReachableAsync(string host, int port, CancellationToken ct)
@@ -594,17 +588,39 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         try
         {
             SetStatus("StatusStopping");
-            _minerStopRequested = true;
-            await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, _lifetime.Token);
-            FinishRewardSession();
-            await ShutdownManagedKuboAsync();
-            await RestoreAllPowerLimitsAsync(true);
+            await StopMinerAndRestorePowerAsync(_lifetime.Token);
             ResetMiningHealth();
             SetStatus("StatusStopped");
             AddApplicationLog(T("LogMinerStopped"));
         }
         catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
         finally { RaiseProcessState(); }
+    }
+
+    private async Task StopMinerAndRestorePowerAsync(CancellationToken ct)
+    {
+        _stoppingMiner = true;
+        _minerStopRequested = true;
+        RefreshCommands();
+        try
+        {
+            await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, ct);
+        }
+        finally
+        {
+            if (!_miner.IsRunning)
+            {
+                FinishRewardSession();
+                await RestorePowerLimitsAsync(true);
+                await ShutdownManagedKuboAsync();
+            }
+            else
+            {
+                _minerStopRequested = false;
+            }
+            _stoppingMiner = false;
+            RefreshCommands();
+        }
     }
 
     private async Task StartNodeAsync()
@@ -667,44 +683,55 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         finally { _shutdownManagedKubo = false; }
     }
 
+    private bool CanApplyPower() => !_stoppingMiner && !_shutdownStarted && SelectedPowerGpu?.IsSelected == true;
+
     private async Task ApplyPowerAsync()
     {
         var gpu = SelectedPowerGpu;
         if (gpu is null) return;
+        var desired = gpu.PowerLimit;
+        await _powerGate.WaitAsync();
         try
         {
-            var desired = Math.Clamp(gpu.PowerLimit, gpu.Info.PowerMinW, gpu.Info.PowerMaxW);
-            if (!_powerChanges.TryGetValue(gpu.Uuid, out var change)) change = new(gpu.Info.PowerLimitW, desired, gpu.Index);
-            await _nvidia.SetPowerLimitAsync(gpu.Info, desired, _lifetime.Token);
-            if (Math.Abs(desired - change.InitialWatts) < 0.75) _powerChanges.Remove(gpu.Uuid);
-            else _powerChanges[gpu.Uuid] = change with { AppliedWatts = desired };
+            if (_stoppingMiner || _shutdownStarted || !gpu.IsSelected) return;
+            await _nvidia.SetPowerLimitAsync(gpu.Info, desired);
+            _powerChanges.Add(gpu.Uuid);
             AddApplicationLog(string.Format(T("LogPowerApplied"), gpu.Index, desired));
         }
         catch (Exception ex) { AddApplicationLog($"Power limit: {ex.Message}", LogSeverity.Warning); }
+        finally { _powerGate.Release(); }
     }
 
-    private async Task RestoreAllPowerLimitsAsync(bool log)
+    private async Task RestorePowerLimitsAsync(bool log, string? deselectedUuid = null)
     {
-        foreach (var uuid in _powerChanges.Keys.ToArray()) await RestorePowerForGpuAsync(uuid, log);
-    }
-
-    private async Task RestorePowerForGpuAsync(string uuid, bool log)
-    {
-        if (!_powerChanges.TryGetValue(uuid, out var change)) return;
+        await _powerGate.WaitAsync();
         try
         {
-            var current = (await _nvidia.DetectAsync(CancellationToken.None)).FirstOrDefault(x => x.Uuid.Equals(uuid, StringComparison.OrdinalIgnoreCase));
-            if (current is null) throw new InvalidOperationException($"GPU {change.GpuIndex} is no longer available.");
-            if (Math.Abs(current.PowerLimitW - change.AppliedWatts) <= 1.0)
+            if (_powerChanges.Count == 0) return;
+            if (deselectedUuid is not null &&
+                (!_powerChanges.Contains(deselectedUuid) || Gpus.Any(gpu => gpu.IsSelected &&
+                    gpu.Uuid.Equals(deselectedUuid, StringComparison.OrdinalIgnoreCase))))
+                return;
+
+            var targets = deselectedUuid is null ? _powerChanges.ToArray() : [deselectedUuid];
+            var devices = await _nvidia.DetectAsync();
+            foreach (var uuid in targets)
             {
-                await _nvidia.SetPowerLimitAsync(current, change.InitialWatts, CancellationToken.None);
-                var vm = Gpus.FirstOrDefault(x => x.Uuid.Equals(uuid, StringComparison.OrdinalIgnoreCase));
-                if (vm is not null) { vm.PowerLimit = change.InitialWatts; Raise(nameof(PowerLimit)); }
-                if (log) AddApplicationLog(string.Format(T("LogPowerRestored"), change.GpuIndex, change.InitialWatts));
+                try
+                {
+                    var current = devices.FirstOrDefault(gpu => gpu.Uuid.Equals(uuid, StringComparison.OrdinalIgnoreCase))
+                        ?? throw new InvalidOperationException($"GPU {uuid} is no longer available.");
+                    var restored = await _nvidia.RestoreFactoryPowerLimitAsync(current);
+                    _powerChanges.Remove(uuid);
+                    var vm = Gpus.FirstOrDefault(gpu => gpu.Uuid.Equals(uuid, StringComparison.OrdinalIgnoreCase));
+                    if (vm is not null) { vm.PowerLimit = restored; Raise(nameof(PowerLimit)); }
+                    if (log) AddApplicationLog(string.Format(T("LogPowerRestored"), current.Index, restored));
+                }
+                catch (Exception ex) { if (log) AddApplicationLog($"Power restore: {ex.Message}", LogSeverity.Warning); }
             }
-            _powerChanges.Remove(uuid);
         }
         catch (Exception ex) { if (log) AddApplicationLog($"Power restore: {ex.Message}", LogSeverity.Warning); }
+        finally { _powerGate.Release(); }
     }
 
     private async Task MonitorAsync(CancellationToken ct)
@@ -1037,8 +1064,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         foreach (var gpu in Gpus) gpu.ResetMinerStats(false);
         if (!_minerStopRequested)
         {
+            _stoppingMiner = true;
+            RefreshCommands();
+            await RestorePowerLimitsAsync(true);
             await ShutdownManagedKuboAsync();
-            await RestorePowerAfterUnexpectedExitAsync();
+            _stoppingMiner = false;
         }
         if (_activeBlockers.Contains("ipfs")) await TryRepairIpfsAfterFailureAsync();
         if (_activeBlockers.Count == 0)
@@ -1066,11 +1096,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddApplicationLog($"IPFS: {ex.Message}", LogSeverity.Error);
         }
     }
-    private async Task RestorePowerAfterUnexpectedExitAsync()
-    {
-        try { await RestoreAllPowerLimitsAsync(true); }
-        catch { }
-    }
     private async Task OnNodeExitedAsync(int code)
     {
         ResetNodeSync();
@@ -1080,13 +1105,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var dependsOnNode = _activeMinerConnection is { IsPool: false };
             if (!minerRunning || dependsOnNode) SetStatus("StatusNodeUnavailable");
             AddApplicationLog(string.Format(T("LogNodeExited"), code), LogSeverity.Warning);
-            if (minerRunning && dependsOnNode)
+            if (minerRunning && dependsOnNode && !_stoppingMiner)
             {
-                _minerStopRequested = true;
-                try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, CancellationToken.None); } catch { }
-                await ShutdownManagedKuboAsync();
-                await RestorePowerAfterUnexpectedExitAsync();
-                AddApplicationLog(T("LogMinerStoppedNodeExit"), LogSeverity.Warning);
+                try
+                {
+                    await StopMinerAndRestorePowerAsync(CancellationToken.None);
+                    AddApplicationLog(T("LogMinerStoppedNodeExit"), LogSeverity.Warning);
+                }
+                catch (Exception ex) { AddApplicationLog(ex.Message, LogSeverity.Warning); }
             }
         }
         RaiseProcessState();
@@ -1134,7 +1160,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         try { await _miner.StopAsync(_activeMinerConfig.StopTimeoutSeconds, CancellationToken.None); } catch { }
         FinishRewardSession(interrupted: _miner.IsRunning);
         try { await ShutdownManagedKuboAsync(); } catch { }
-        try { await RestoreAllPowerLimitsAsync(false); } catch { }
+        await RestorePowerLimitsAsync(false);
         try { await _node.StopAsync(CancellationToken.None); } catch { }
         try { await SaveSettingsAsync(); } catch { }
         if (_reconciliationTask is not null) await _reconciliationTask;
@@ -1144,5 +1170,4 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await ShutdownAsync();
-    private sealed record PowerChange(double InitialWatts, double AppliedWatts, int GpuIndex);
 }

@@ -105,7 +105,7 @@
  <sys:String x:Key="LogIpfsTempRemoved" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">IPFS: stale blocks/.temp data was removed safely. Models and block data were not touched.</sys:String>
  <sys:String x:Key="LogStatsPortChanged" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Statistics: port {0} was busy; the miner will use port {1}.</sys:String>
  <sys:String x:Key="LogPowerApplied" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU {0}: power limit set to {1:0.#} W.</sys:String>
- <sys:String x:Key="LogPowerRestored" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU {0}: power limit restored to {1:0.#} W.</sys:String>
+ <sys:String x:Key="LogPowerRestored" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">GPU {0}: factory power limit restored to {1:0.#} W.</sys:String>
  <sys:String x:Key="TrayAlertTitle" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">KERYX ALERT</sys:String>
  <sys:String x:Key="TrayZeroHashrate" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Hashrate has stayed at 0 H/s for five minutes.</sys:String>
  <sys:String x:Key="LogZeroHashrateWarning" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">Monitoring: hashrate has stayed at 0 H/s for five minutes.</sys:String>

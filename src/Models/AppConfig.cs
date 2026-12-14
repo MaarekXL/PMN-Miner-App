@@ -84,9 +84,7 @@ public sealed record GpuLaunchSelection(
     int Index,
     string Uuid,
     bool IsSelected,
-    bool IsAuto,
-    string ForceName,
-    string AutoForceName);
+    string? ForcedModel);
 
 public sealed record MinerConnection(string Address, int? Port, bool IsPool)
 {

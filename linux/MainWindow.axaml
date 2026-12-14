@@ -44,7 +44,11 @@
                 <RowDefinition Height="3*" MinHeight="220"/><RowDefinition Height="9"/>
                 <RowDefinition Height="1.25*" MinHeight="88"/>
             </Grid.RowDefinitions>
-            <Border CornerRadius="14" BorderBrush="#405156" BorderThickness="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="50*"/><ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="27*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="23*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.ColumnSpan="5" CornerRadius="14" BorderBrush="#405156" BorderThickness="1">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,65%">
                         <GradientStop Color="#1E252C" Offset="0"/>
@@ -106,276 +110,273 @@
                     </Border>
                 </Grid>
             </Border>
-            <UniformGrid Grid.Row="2" Columns="4">
-                <Border Classes="Card" Margin="0,0,7,0" Padding="12,5">
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/>
+                </Grid.ColumnDefinitions>
+                <Border Classes="Card" Padding="12,4">
                     <DockPanel>
                         <Border DockPanel.Dock="Left" Classes="IconTile"><Path Data="{StaticResource BoltIcon}" Classes="PanelIcon"/></Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Power}" Classes="Caption"/>
+                            <TextBlock Text="{DynamicResource Power}" TextWrapping="Wrap" Classes="Caption"/>
                             <TextBlock Text="{Binding Power}" Classes="MetricValue"/>
                             <TextBlock Text="{Binding SessionEnergyText}" FontSize="10" TextTrimming="CharacterEllipsis"
                                        ToolTip.Tip="{DynamicResource HistoryEnergyNote}" Classes="Caption" IsVisible="{Binding SessionEnergyText, Converter={x:Static ui:ViewConverters.HasValue}}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <Border Classes="Card" Margin="3,0,5,0" Padding="12,8">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Classes="IconTile"><Path Data="{StaticResource TemperatureIcon}" Classes="PanelIcon"/></Border>
+                <Border Grid.Column="2" Classes="Card" Padding="12,6">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Classes="IconTile"><Path Data="{StaticResource TemperatureIcon}" Classes="PanelIcon"/></Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Temperature}" Classes="Caption"/>
+                            <TextBlock Text="{DynamicResource Temperature}" TextWrapping="Wrap" Classes="Caption"/>
                             <TextBlock Text="{Binding Temperature}" Classes="MetricValue"/>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-                <Border Classes="Card" Margin="5,0,3,0" Padding="12,8">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Classes="IconTile"><Path Data="{StaticResource EfficiencyIcon}" Classes="PanelIcon"/></Border>
-                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Efficiency}" Classes="Caption"/>
-                            <TextBlock Text="{Binding Efficiency}" Classes="MetricValue"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-                <Border Classes="Card" Margin="7,0,0,0" Padding="12,8">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Classes="IconTile"><Path Data="{StaticResource ShareIcon}" Classes="PanelIcon"/></Border>
-                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource Blocks}" Classes="Caption"/>
-                            <TextBlock Classes="MetricValue">
-                                <Run Text="{Binding Accepted, Mode=OneWay}" Foreground="{StaticResource Cyan}"/><Run Text=" / " Foreground="{StaticResource Muted}"/><Run Text="{Binding Rejected, Mode=OneWay}" Foreground="{StaticResource RedText}"/>
-                            </TextBlock>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </UniformGrid>
-            <Grid Grid.Row="4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="50*"/><ColumnDefinition Width="10"/>
-                    <ColumnDefinition Width="27*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="23*"/>
-                </Grid.ColumnDefinitions>
-                <Border Classes="Card">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
-                            <Path Data="{StaticResource ChipIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
-                            <TextBlock Text="{DynamicResource MinerConfiguration}" Classes="PanelTitle"/>
-                        </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource GpuSelection}" Classes="FieldLabel"/>
-                                <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                        CornerRadius="8" Padding="7,2" Margin="0,0,0,9">
-                                    <Grid>
-                                        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                            <ItemsControl ItemsSource="{Binding Gpus}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Grid Margin="0,4">
-                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="55*"/><ColumnDefinition Width="45*"/></Grid.ColumnDefinitions>
-                                                            <StackPanel VerticalAlignment="Center" Margin="0,0,5,0">
-                                                                <CheckBox IsChecked="{Binding IsSelected}" FontSize="11" FontWeight="SemiBold"
-                                                                          AutomationProperties.Name="{Binding DisplayName}"
-                                                                          IsEnabled="{Binding DataContext.ConfigurationEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
-                                                                    <TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
-                                                                </CheckBox>
-                                                                <DockPanel Margin="22,2,0,0">
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CounterText}" Classes="Caption"
-                                                                               Foreground="{StaticResource Cyan}" FontSize="11" Margin="8,0,0,0"
-                                                                               AutomationProperties.Name="{DynamicResource GpuCounterHint}"
-                                                                               ToolTip.Tip="{DynamicResource GpuCounterHint}"/>
-                                                                    <TextBlock Text="{Binding DetailText}" ToolTip.Tip="{Binding DetailText}" TextTrimming="CharacterEllipsis"
-                                                                               Classes="Caption" FontSize="10" VerticalAlignment="Center"/>
-                                                                </DockPanel>
-                                                            </StackPanel>
-                                                            <ComboBox Grid.Column="1" Margin="5,0,0,0" FontSize="11" VerticalAlignment="Center"
-                                                                      ToolTip.Tip="{Binding SelectedTier.DisplayName}" AutomationProperties.Name="{DynamicResource AutoPerGpu}"
-                                                                      ItemsSource="{Binding DataContext.TierOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                      SelectedItem="{Binding SelectedTier}" DisplayMemberBinding="{Binding DisplayName}"
-                                                                      IsEnabled="{Binding DataContext.ConfigurationEnabled, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                        <TextBlock Text="{DynamicResource StatusNoGpu}" Margin="2,6" Classes="Caption" IsVisible="{Binding Gpus.Count, Converter={x:Static ui:ViewConverters.IsZero}}"/>
-                                    </Grid>
-                                </Border>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource MiningSoftware}" Classes="FieldLabel"/>
-                                        <ComboBox ItemsSource="{Binding MinerOptions}" SelectedItem="{Binding SelectedMiner}" DisplayMemberBinding="{Binding DisplayName}"
-                                                  AutomationProperties.Name="{DynamicResource MiningSoftware}" IsEnabled="{Binding ConfigurationEnabled}"/>
-                                        <TextBlock Text="{DynamicResource KeryxAddress}" Classes="FieldLabel" Margin="0,9,0,4"/>
-                                        <TextBox Text="{Binding Wallet, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConfigurationEnabled}"
-                                                 AutomationProperties.Name="{DynamicResource KeryxAddress}" ToolTip.Tip="{DynamicResource AddressHint}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <StackPanel IsVisible="{Binding IsSuprnovaMiner}">
-                                            <TextBlock Text="{DynamicResource SuprnovaWorker}" Classes="FieldLabel"/>
-                                            <TextBox Text="{Binding SuprnovaWorker, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{DynamicResource SuprnovaWorker}" IsEnabled="{Binding ConnectionConfigurationEnabled}"/>
-                                        </StackPanel>
-                                        <StackPanel IsVisible="{Binding !IsSuprnovaMiner}">
-                                            <TextBlock Text="{DynamicResource MiningMode}" Classes="FieldLabel"/>
-                                            <ComboBox ItemsSource="{Binding MiningModeOptions}" SelectedItem="{Binding SelectedMiningMode}" DisplayMemberBinding="{Binding DisplayName}"
-                                                      AutomationProperties.Name="{DynamicResource MiningMode}" IsEnabled="{Binding MiningModeConfigurationEnabled}"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsSoloMode}">
-                                            <TextBlock Text="{DynamicResource LocalNodePort}" Classes="FieldLabel"/>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="69"/></Grid.ColumnDefinitions>
-                                                <TextBox Text="{Binding NodeAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
-                                                         AutomationProperties.Name="{DynamicResource LocalNodePort}"/>
-                                                <TextBox Grid.Column="1" Text="{Binding NodePort}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
-                                                         AutomationProperties.Name="RPC port" Margin="5,0,0,0"/>
-                                            </Grid>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsStandardPoolMode}">
-                                            <TextBlock Text="{DynamicResource PoolAddress}" Classes="FieldLabel"/>
-                                            <TextBox Text="{Binding PoolAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
-                                                     AutomationProperties.Name="{DynamicResource PoolAddress}"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsSuprnovaMiner}">
-                                            <TextBlock Text="{DynamicResource PoolAddress}" Classes="FieldLabel"/>
-                                            <TextBox Text="{Binding SuprnovaPoolAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
-                                                     AutomationProperties.Name="{DynamicResource PoolAddress}"/>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Grid>
-                                <Grid Margin="0,10,0,1" IsVisible="{Binding IsSoloMode}">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Button Content="{DynamicResource StartNode}" Command="{Binding StartNodeCommand}" Margin="0,0,5,0"/>
-                                    <Button Grid.Column="1" Content="{DynamicResource StopNode}" Command="{Binding StopNodeCommand}"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding NodeSyncText}" Classes="Caption" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                                </Grid>
-                                <StackPanel Margin="0,9,0,1" IsVisible="{Binding IsSuprnovaMiner}">
-                                    <TextBlock Text="{DynamicResource SuprnovaMinerFolder}" Classes="FieldLabel"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <TextBox Text="{Binding SuprnovaMinerPath, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
-                                                 ToolTip.Tip="{Binding SuprnovaMinerPath}" AutomationProperties.Name="{DynamicResource SuprnovaMinerFolder}" Margin="0,0,6,0"/>
-                                        <Button Grid.Column="1" Content="{DynamicResource Browse}" Click="BrowseSuprnova_Click" IsEnabled="{Binding ConnectionConfigurationEnabled}"/>
-                                    </Grid>
-                                    <TextBlock Text="{Binding SuprnovaMinerStatusText}" Classes="Caption" Foreground="{Binding SuprnovaMinerStatusForeground}" Margin="0,4,0,0"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-                <Border Grid.Column="2" Classes="Card">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
-                            <Path Data="{StaticResource BoltIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
-                            <TextBlock Text="{DynamicResource PowerControl}" Classes="PanelTitle"/>
-                        </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource PowerGpu}" Classes="FieldLabel"/>
-                                <ComboBox ItemsSource="{Binding Gpus}" SelectedItem="{Binding SelectedPowerGpu}" DisplayMemberBinding="{Binding DisplayName}"
-                                          ToolTip.Tip="{Binding SelectedPowerGpu.DisplayName}" AutomationProperties.Name="{DynamicResource PowerGpu}"/>
-                                <Grid Margin="0,9,0,1">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource PowerLimit}" Classes="Caption" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding PowerLimit, StringFormat={}{0:0} W}" Foreground="{StaticResource Cyan}"
-                                               FontFamily="{StaticResource BodyFont}" FontWeight="SemiBold"/>
-                                </Grid>
-                                <Slider Minimum="{Binding PowerMinimum}" Maximum="{Binding PowerMaximum}" Value="{Binding PowerLimit}"
-                                        TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource PowerLimit}"/>
-                                <Grid>
-                                    <TextBlock Text="{DynamicResource Eco}" Classes="Caption"/>
-                                    <TextBlock Text="{DynamicResource Performance}" Classes="Caption" HorizontalAlignment="Right"/>
-                                </Grid>
-                                <Button Content="{DynamicResource ApplyLimit}" Command="{Binding ApplyPowerCommand}" Margin="0,8,0,0"/>
-                                <Grid Margin="0,9,0,1">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource GpuTemperatureThreshold}" Classes="Caption" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding GpuTemperatureThreshold, StringFormat={}{0} °C}"
-                                               Foreground="{StaticResource Cyan}" FontWeight="SemiBold"/>
-                                </Grid>
-                                <Slider Minimum="50" Maximum="95" Value="{Binding GpuTemperatureThreshold}"
-                                        TickFrequency="1" IsSnapToTickEnabled="True"
-                                        AutomationProperties.Name="{DynamicResource GpuTemperatureThreshold}"/>
-                                <TextBlock Text="{DynamicResource GpuTemperatureAboveThreshold}" Foreground="{StaticResource Warning}"
-                                           FontSize="11" TextWrapping="Wrap" IsVisible="{Binding GpuTemperatureWarning}"/>
-                                <Border Height="1" Background="{StaticResource Line}" Margin="0,9,0,8"/>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,5,0">
-                                        <TextBlock Text="{DynamicResource GpuLoad}" TextWrapping="Wrap" Classes="Caption"/>
-                                        <TextBlock Text="{Binding SelectedPowerGpu.Utilization, TargetNullValue=—}" FontSize="15" FontWeight="SemiBold" Margin="0,3"/>
-                                        <TextBlock Text="{Binding SelectedPowerGpu.Fan, TargetNullValue=—}" Classes="Caption"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="{DynamicResource Memory}" TextWrapping="Wrap" Classes="Caption"/>
-                                        <TextBlock Text="{Binding SelectedPowerGpu.Memory, TargetNullValue=—}" FontSize="12"
-                                                   FontWeight="SemiBold" Margin="0,4" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding SelectedPowerGpu.Hashrate, TargetNullValue=—}" Classes="Caption"/>
-                                        <TextBlock Text="{Binding SelectedPowerGpu.MemoryTemperatureDisplay}" Classes="Caption" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-
-                <Border Grid.Column="4" Classes="Card">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
-                            <Path Data="{StaticResource ControlIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
-                            <TextBlock Text="{DynamicResource Commands}" Classes="PanelTitle"/>
-                        </StackPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <Button Content="{Binding StartButtonText}" Command="{Binding StartCommand}" Classes="Primary" Margin="0,0,0,6"/>
-                                <Button Content="{DynamicResource StopMiner}" Command="{Binding StopCommand}" Classes="Danger" Margin="0,0,0,6"/>
-                                <Button Content="{DynamicResource Refresh}" Command="{Binding RefreshCommand}" Margin="0,0,0,6"/>
-                                <Button Content="{DynamicResource OpenAuthorization}" Click="OpenEscrow_Click" Margin="0,0,0,6"
-                                        IsVisible="{Binding IsSoloMode}"/>
-                                <TextBlock Text="{Binding StartHint}" IsVisible="{Binding StartHint, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding ModelStatusText}" IsVisible="{Binding ModelStatusText, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption"
-                                           Foreground="{StaticResource Cyan}" TextWrapping="Wrap" FontSize="11"/>
-                                <TextBlock Text="{Binding ServiceStatusText}" IsVisible="{Binding ServiceStatusText, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption"
-                                           Foreground="{StaticResource Warning}" TextWrapping="Wrap" FontSize="11"/>
-                                <ProgressBar Height="4" Margin="0,6,0,0" Value="{Binding ModelProgress, Mode=OneWay}"
-                                             IsVisible="{Binding ModelProgressVisible}"
-                                             Foreground="{StaticResource Cyan}" Background="{StaticResource Input}"/>
-                                <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}"
-                                        BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,6,0,0">
-                                    <StackPanel>
-                                        <TextBlock Text="{DynamicResource InferenceService}" FontSize="12" FontWeight="SemiBold"
-                                                   ToolTip.Tip="{DynamicResource InferenceWalletScope}"/>
-                                        <StackPanel Margin="0,2,0,0" IsVisible="{Binding HasInferenceAddress}">
-                                        <DockPanel Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesAnswered}" FontWeight="SemiBold" Margin="6,0,0,0"/>
-                                            <TextBlock Text="{DynamicResource InferenceAnsweredLabel}" Classes="Caption" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesPaid}" FontWeight="SemiBold" Margin="6,0,0,0"/>
-                                            <TextBlock Text="{DynamicResource InferencePaidLabel}" Classes="Caption" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStandingText}" FontWeight="SemiBold" Margin="6,0,0,0" Foreground="{Binding InferenceStandingForeground}"/>
-                                            <TextBlock Text="{DynamicResource InferenceStandingLabel}" Classes="Caption" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceMisses}" FontWeight="SemiBold" Margin="6,0,0,0"/>
-                                            <TextBlock Text="{DynamicResource InferenceMissesLabel}" Classes="Caption" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,3,0,0">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStrikes}" FontWeight="SemiBold" Margin="6,0,0,0"/>
-                                            <TextBlock Text="{DynamicResource InferenceStrikesLabel}" Classes="Caption" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding InferenceWalletNote}" Margin="0,4,0,0" TextWrapping="Wrap" Classes="Caption" IsVisible="{Binding InferenceWalletNote, Converter={x:Static ui:ViewConverters.HasValue}}"/>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
                     </DockPanel>
                 </Border>
             </Grid>
-            <GridSplitter Grid.Row="5" Height="9" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows"/>
-            <Border Grid.Row="6" Classes="Card" Padding="0">
+            <Border Grid.Row="2" Grid.Column="2" Classes="Card" Padding="12,6">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Classes="IconTile"><Path Data="{StaticResource EfficiencyIcon}" Classes="PanelIcon"/></Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Efficiency}" TextWrapping="Wrap" Classes="Caption"/>
+                        <TextBlock Text="{Binding Efficiency}" Classes="MetricValue"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Grid.Row="2" Grid.Column="4" Classes="Card" Padding="12,6">
+                <DockPanel>
+                    <Border DockPanel.Dock="Left" Classes="IconTile"><Path Data="{StaticResource ShareIcon}" Classes="PanelIcon"/></Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Blocks}" TextWrapping="Wrap" Classes="Caption"/>
+                        <TextBlock Classes="MetricValue">
+                            <Run Text="{Binding Accepted, Mode=OneWay}" Foreground="{StaticResource Cyan}"/><Run Text=" / " Foreground="{StaticResource Muted}"/><Run Text="{Binding Rejected, Mode=OneWay}" Foreground="{StaticResource RedText}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Grid.Row="4" Classes="Card">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
+                        <Path Data="{StaticResource ChipIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource MinerConfiguration}" Classes="PanelTitle"/>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource GpuSelection}" Classes="FieldLabel"/>
+                            <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                    CornerRadius="8" Padding="7,2" Margin="0,0,0,9">
+                                <Grid>
+                                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding Gpus}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,4">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="55*"/><ColumnDefinition Width="45*"/></Grid.ColumnDefinitions>
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,5,0">
+                                                            <CheckBox IsChecked="{Binding IsSelected}" FontSize="11" FontWeight="SemiBold"
+                                                                      AutomationProperties.Name="{Binding DisplayName}"
+                                                                      IsEnabled="{Binding DataContext.ConfigurationEnabled, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                                <TextBlock Text="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                                            </CheckBox>
+                                                            <DockPanel Margin="22,2,0,0">
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CounterText}" Classes="Caption"
+                                                                           Foreground="{StaticResource Cyan}" FontSize="11" Margin="8,0,0,0"
+                                                                           AutomationProperties.Name="{DynamicResource GpuCounterHint}"
+                                                                           ToolTip.Tip="{DynamicResource GpuCounterHint}"/>
+                                                                <TextBlock Text="{Binding DetailText}" ToolTip.Tip="{Binding DetailText}" TextTrimming="CharacterEllipsis"
+                                                                           Classes="Caption" FontSize="10" VerticalAlignment="Center"/>
+                                                            </DockPanel>
+                                                        </StackPanel>
+                                                        <ComboBox Grid.Column="1" Margin="5,0,0,0" FontSize="11" VerticalAlignment="Center"
+                                                                  ToolTip.Tip="{Binding SelectedTier.DisplayName}" AutomationProperties.Name="{DynamicResource AutoPerGpu}"
+                                                                  ItemsSource="{Binding DataContext.TierOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                  SelectedItem="{Binding SelectedTier}" DisplayMemberBinding="{Binding DisplayName}"
+                                                                  IsEnabled="{Binding DataContext.ConfigurationEnabled, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Text="{DynamicResource StatusNoGpu}" Margin="2,6" Classes="Caption" IsVisible="{Binding Gpus.Count, Converter={x:Static ui:ViewConverters.IsZero}}"/>
+                                </Grid>
+                            </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource MiningSoftware}" Classes="FieldLabel"/>
+                                    <ComboBox ItemsSource="{Binding MinerOptions}" SelectedItem="{Binding SelectedMiner}" DisplayMemberBinding="{Binding DisplayName}"
+                                              AutomationProperties.Name="{DynamicResource MiningSoftware}" IsEnabled="{Binding ConfigurationEnabled}"/>
+                                    <TextBlock Text="{DynamicResource KeryxAddress}" Classes="FieldLabel" Margin="0,9,0,4"/>
+                                    <TextBox Text="{Binding Wallet, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConfigurationEnabled}"
+                                             AutomationProperties.Name="{DynamicResource KeryxAddress}" ToolTip.Tip="{DynamicResource AddressHint}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <StackPanel IsVisible="{Binding IsSuprnovaMiner}">
+                                        <TextBlock Text="{DynamicResource SuprnovaWorker}" Classes="FieldLabel"/>
+                                        <TextBox Text="{Binding SuprnovaWorker, UpdateSourceTrigger=PropertyChanged}"
+                                                 AutomationProperties.Name="{DynamicResource SuprnovaWorker}" IsEnabled="{Binding ConnectionConfigurationEnabled}"/>
+                                    </StackPanel>
+                                    <StackPanel IsVisible="{Binding !IsSuprnovaMiner}">
+                                        <TextBlock Text="{DynamicResource MiningMode}" Classes="FieldLabel"/>
+                                        <ComboBox ItemsSource="{Binding MiningModeOptions}" SelectedItem="{Binding SelectedMiningMode}" DisplayMemberBinding="{Binding DisplayName}"
+                                                  AutomationProperties.Name="{DynamicResource MiningMode}" IsEnabled="{Binding MiningModeConfigurationEnabled}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsSoloMode}">
+                                        <TextBlock Text="{DynamicResource LocalNodePort}" Classes="FieldLabel"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="69"/></Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding NodeAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
+                                                     AutomationProperties.Name="{DynamicResource LocalNodePort}"/>
+                                            <TextBox Grid.Column="1" Text="{Binding NodePort}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
+                                                     AutomationProperties.Name="RPC port" Margin="5,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsStandardPoolMode}">
+                                        <TextBlock Text="{DynamicResource PoolAddress}" Classes="FieldLabel"/>
+                                        <TextBox Text="{Binding PoolAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
+                                                 AutomationProperties.Name="{DynamicResource PoolAddress}"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,9,0,0" IsVisible="{Binding IsSuprnovaMiner}">
+                                        <TextBlock Text="{DynamicResource PoolAddress}" Classes="FieldLabel"/>
+                                        <TextBox Text="{Binding SuprnovaPoolAddress, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
+                                                 AutomationProperties.Name="{DynamicResource PoolAddress}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,10,0,1" IsVisible="{Binding IsSoloMode}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Button Content="{DynamicResource StartNode}" Command="{Binding StartNodeCommand}" Margin="0,0,5,0"/>
+                                <Button Grid.Column="1" Content="{DynamicResource StopNode}" Command="{Binding StopNodeCommand}"/>
+                                <TextBlock Grid.Column="2" Text="{Binding NodeSyncText}" Classes="Caption" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </Grid>
+                            <StackPanel Margin="0,9,0,1" IsVisible="{Binding IsSuprnovaMiner}">
+                                <TextBlock Text="{DynamicResource SuprnovaMinerFolder}" Classes="FieldLabel"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding SuprnovaMinerPath, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ConnectionConfigurationEnabled}"
+                                             ToolTip.Tip="{Binding SuprnovaMinerPath}" AutomationProperties.Name="{DynamicResource SuprnovaMinerFolder}" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="1" Content="{DynamicResource Browse}" Click="BrowseSuprnova_Click" IsEnabled="{Binding ConnectionConfigurationEnabled}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding SuprnovaMinerStatusText}" Classes="Caption" Foreground="{Binding SuprnovaMinerStatusForeground}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border Grid.Row="4" Grid.Column="2" Classes="Card">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
+                        <Path Data="{StaticResource BoltIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource PowerControl}" Classes="PanelTitle"/>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource PowerGpu}" Classes="FieldLabel"/>
+                            <ComboBox ItemsSource="{Binding Gpus}" SelectedItem="{Binding SelectedPowerGpu}" DisplayMemberBinding="{Binding DisplayName}"
+                                      ToolTip.Tip="{Binding SelectedPowerGpu.DisplayName}" AutomationProperties.Name="{DynamicResource PowerGpu}"/>
+                            <Grid Margin="0,9,0,1">
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource PowerLimit}" Classes="Caption" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding PowerLimit, StringFormat={}{0:0} W}" Foreground="{StaticResource Cyan}"
+                                           FontFamily="{StaticResource BodyFont}" FontWeight="SemiBold"/>
+                            </Grid>
+                            <Slider Minimum="{Binding PowerMinimum}" Maximum="{Binding PowerMaximum}" Value="{Binding PowerLimit}"
+                                    TickFrequency="5" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource PowerLimit}"/>
+                            <Grid>
+                                <TextBlock Text="{DynamicResource Eco}" Classes="Caption"/>
+                                <TextBlock Text="{DynamicResource Performance}" Classes="Caption" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <Button Content="{DynamicResource ApplyLimit}" Command="{Binding ApplyPowerCommand}" Margin="0,8,0,0"/>
+                            <Grid Margin="0,9,0,1">
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource GpuTemperatureThreshold}" Classes="Caption" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding GpuTemperatureThreshold, StringFormat={}{0} °C}"
+                                           Foreground="{StaticResource Cyan}" FontWeight="SemiBold"/>
+                            </Grid>
+                            <Slider Minimum="50" Maximum="95" Value="{Binding GpuTemperatureThreshold}"
+                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                    AutomationProperties.Name="{DynamicResource GpuTemperatureThreshold}"/>
+                            <TextBlock Text="{DynamicResource GpuTemperatureAboveThreshold}" Foreground="{StaticResource Warning}"
+                                       FontSize="11" TextWrapping="Wrap" IsVisible="{Binding GpuTemperatureWarning}"/>
+                            <Border Height="1" Background="{StaticResource Line}" Margin="0,9,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,5,0">
+                                    <TextBlock Text="{DynamicResource GpuLoad}" TextWrapping="Wrap" Classes="Caption"/>
+                                    <TextBlock Text="{Binding SelectedPowerGpu.Utilization, TargetNullValue=—}" FontSize="15" FontWeight="SemiBold" Margin="0,3"/>
+                                    <TextBlock Text="{Binding SelectedPowerGpu.Fan, TargetNullValue=—}" Classes="Caption"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{DynamicResource Memory}" TextWrapping="Wrap" Classes="Caption"/>
+                                    <TextBlock Text="{Binding SelectedPowerGpu.Memory, TargetNullValue=—}" FontSize="12"
+                                               FontWeight="SemiBold" Margin="0,4" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SelectedPowerGpu.Hashrate, TargetNullValue=—}" Classes="Caption"/>
+                                    <TextBlock Text="{Binding SelectedPowerGpu.MemoryTemperatureDisplay}" Classes="Caption" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="4" Grid.Column="4" Classes="Card">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
+                        <Path Data="{StaticResource ControlIcon}" Classes="PanelIcon" Margin="0,0,8,0"/>
+                        <TextBlock Text="{DynamicResource Commands}" Classes="PanelTitle"/>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Button Content="{Binding StartButtonText}" Command="{Binding StartCommand}" Classes="Primary" Margin="0,0,0,6"/>
+                            <Button Content="{DynamicResource StopMiner}" Command="{Binding StopCommand}" Classes="Danger" Margin="0,0,0,6"/>
+                            <Button Content="{DynamicResource Refresh}" Command="{Binding RefreshCommand}" Margin="0,0,0,6"/>
+                            <Button Content="{DynamicResource OpenAuthorization}" Click="OpenEscrow_Click" Margin="0,0,0,6"
+                                    IsVisible="{Binding IsSoloMode}"/>
+                            <TextBlock Text="{Binding StartHint}" IsVisible="{Binding StartHint, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding ModelStatusText}" IsVisible="{Binding ModelStatusText, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption"
+                                       Foreground="{StaticResource Cyan}" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="{Binding ServiceStatusText}" IsVisible="{Binding ServiceStatusText, Converter={x:Static ui:ViewConverters.HasValue}}" Classes="Caption"
+                                       Foreground="{StaticResource Warning}" TextWrapping="Wrap" FontSize="11"/>
+                            <ProgressBar Height="4" Margin="0,6,0,0" Value="{Binding ModelProgress, Mode=OneWay}"
+                                         IsVisible="{Binding ModelProgressVisible}"
+                                         Foreground="{StaticResource Cyan}" Background="{StaticResource Input}"/>
+                            <Border Background="{StaticResource Input}" BorderBrush="{StaticResource Line}"
+                                    BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,6,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource InferenceService}" FontSize="12" FontWeight="SemiBold"
+                                               ToolTip.Tip="{DynamicResource InferenceWalletScope}"/>
+                                    <StackPanel Margin="0,2,0,0" IsVisible="{Binding HasInferenceAddress}">
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesAnswered}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                        <TextBlock Text="{DynamicResource InferenceAnsweredLabel}" Classes="Caption" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding InferencesPaid}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                        <TextBlock Text="{DynamicResource InferencePaidLabel}" Classes="Caption" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStandingText}" FontWeight="SemiBold" Margin="6,0,0,0" Foreground="{Binding InferenceStandingForeground}"/>
+                                        <TextBlock Text="{DynamicResource InferenceStandingLabel}" Classes="Caption" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceMisses}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                        <TextBlock Text="{DynamicResource InferenceMissesLabel}" Classes="Caption" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding InferenceStrikes}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                                        <TextBlock Text="{DynamicResource InferenceStrikesLabel}" Classes="Caption" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding InferenceWalletNote}" Margin="0,4,0,0" TextWrapping="Wrap" Classes="Caption" IsVisible="{Binding InferenceWalletNote, Converter={x:Static ui:ViewConverters.HasValue}}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Row="5" Grid.ColumnSpan="5" Height="9" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows"/>
+            <Border Grid.Row="6" Grid.ColumnSpan="5" Classes="Card" Padding="0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition/></Grid.RowDefinitions>
                     <Border Background="{StaticResource Raised}" CornerRadius="12,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
